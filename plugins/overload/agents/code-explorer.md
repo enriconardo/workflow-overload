@@ -14,7 +14,7 @@ The request, restated by the main agent; the inputs the human gave with it, by p
 
 ## What to find
 
-- **The code to change**: the files and the symbols, with `file:line` as the rules say, and how they work today, in a sentence each.
+- **The code to change**: the files and the symbols, with `file:line` as the rules say, and how they work today, in a sentence each. Then one line, `files to change: <k>`, the count of those files, test files excluded: a fact, not design.
 - **Who uses it**: the callers (`git grep`, not a grep that skips the extensions it does not list), the packages that depend on it, the tests that cover it.
 - **The rules it touches**: the parts of the rule files, READMEs and decision records that bear on the change, with `file:line`.
 - **Surprises**: what the request seems to assume and the code contradicts.
