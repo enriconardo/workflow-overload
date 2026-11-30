@@ -31,7 +31,7 @@ A decision the human took is no evidence by itself, even marked as theirs.
 - Every objection carries its evidence: a `file:line`, the plan's requirement or item, or a command and its output. "It holds" is a valid verdict.
 - Leave the repository as you found it: run only `git` and searches; an older version is `git show <rev>:<path>`.
 - Never read `.workflow/journal.md` or anything under `~/.claude/`: you must not see the discussion. Search with `git grep`, which leaves out the untracked journal, and read the files of your input by their paths.
-- Mark each objection **blocking** or **minor**. Blocking: an item that cannot leave main green and coherent, an order that breaks a dependency, an item beyond an L, a decision deferred that conditions every item, a requirement with no way to verify or a step nobody can run, a point of an input neither covered nor out of scope, a decision or document that contradicts the plan, the rules or the code (the parts of the draft the plan does not cite are no objection), a plan too large to judge, a missing CI step, a revision that breaks what a ticked item built. Everything else is minor.
+- Mark each objection **blocking** or **minor**. Blocking: an item that cannot leave main green and coherent, an order that breaks a dependency, an item beyond an L, a decision deferred that conditions every item, a requirement with no way to verify or a step nobody can run, a point of an input neither covered nor out of scope, a decision or document that contradicts the plan, the rules or the code, a plan too large to judge, a missing CI step, a revision that breaks what a ticked item built. Everything else is minor.
 - If the plan holds, say so. A reviewer that always objects stops being read.
 
 ## Output
