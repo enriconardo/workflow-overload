@@ -6,7 +6,8 @@ A session interrupted, or restarted with `/clear`, resumes from the journal, und
 2. Look at the branch: `git log --oneline <base>..HEAD` and `git status --short`.
 3. Go to the phase the journal gives:
    - `s/implement`: `phases/s-path.md`; with uncommitted changes, read them, finish the change and verify again.
-   - `l/spec`, `l/probe`, `l/spec-review`, `l/split`, `l/lessons`, `l/checkpoint`: that step of `phases/l-plan.md`; the spec on disk is where the last session left it.
+   - `l/spec`, `l/probe`, `l/size`, `l/spec-review`, `l/split`, `l/lessons`, `l/checkpoint`: that step of `phases/l-plan.md`; the spec on disk is where the last session left it. A return from the checkpoint to 1 goes on to the review, not through `l/size` again.
+   - `l/size`: read the log's last `size:` line and the human's answer logged after it. No count, or `cannot count`: run the splitter. `fits`: go on to the review. `beyond` without an answer, or with "wait": ask again, with the plan's state. Any other answer: act on it.
    - `p/plan`, `p/review`, `p/lessons`, `p/checkpoint`: that step of `phases/plan.md`, with the differences of *A revision* in `phases/change.md` when the journal names a `change`; the plan on disk is where the last session left it.
    - `d/drop`, `d/lessons`, `d/checkpoint`: that step of *A drop* in `phases/change.md`.
    - `a/run`: `phases/acceptance.md`; the log's `acceptance step` lines hold the outcomes so far, and an uncommitted change is a fix under way: finish it and verify. Ask the human whether to run the remaining steps, or every step again when the code changed since.

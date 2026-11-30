@@ -55,7 +55,7 @@ Before each review round, `bash <scripts>/plan.sh check <plan>`: it lists each w
 
 Run the `overload:plan-reviewer` agent with the plan's path, the map's path (the journal's `map`), the inputs' paths, the paths of the documents that land with the plan, the journal's `draft` when it has one, and the config's `rules`. Never a summary of the discussion. Each round, and what a later one gets, as `shared/review-rounds.md` says.
 
-Settle each objection as `phases/l-plan.md` step 3 settles a spec reviewer's: accept it and fix the plan, or reject it with a reason under *Open findings*; a question only the human can answer goes to them now. At most three rounds, then `shared/escalate.md`.
+Settle each objection as `phases/l-plan.md` step 4 settles a spec reviewer's: accept it and fix the plan, or reject it with a reason under *Open findings*; a question only the human can answer goes to them now. At most three rounds, then `shared/escalate.md`.
 
 ## 3. Lessons — phase `p/lessons`
 

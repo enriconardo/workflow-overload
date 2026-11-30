@@ -4,7 +4,7 @@ A plan approved on main, or a spec approved and not built, is a decision: it cha
 
 ## 1. Understand
 
-Read the document in full; on a plan, also its items' state, as the status gives the next one, and the specs on main that name its items. Restate what the human asks and why. Whether a plan is revised or dropped is theirs: ask when their words leave it open. Ask only what the document and the request leave open; explore with the `overload:code-explorer` agent, as `phases/brainstorm.md` step 2 says, only when a revision adds or changes items whose code you do not know. No file changes yet.
+Read the document in full; on a plan, also its items' state, as the status gives the next one, and the specs on main that name its items. Restate what the human asks and why. Whether a plan is revised or dropped is theirs: ask when their words leave it open. A revision that comes from an item's triage (`phases/brainstorm.md`) does not ask it again, and its intent carries the triage's answers. Ask only what the document and the request leave open; explore with the `overload:code-explorer` agent, as `phases/brainstorm.md` step 2 says, only when a revision adds or changes items whose code you do not know. No file changes yet.
 
 ## 2. Open the branch
 
