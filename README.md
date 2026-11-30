@@ -212,7 +212,9 @@ The main agent restates the request (the problem, the goal, the constraints) and
 - no data migration, nothing on security;
 - clear requirements, known code and dependencies.
 
-**L** is everything else. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent.
+**L** is everything else.
+
+The map counts the files to change: more than about 15 is beyond an L, an alarm rather than a count, and the triage proposes a plan, or, for an item of a plan, a revision of the plan that splits the item; on your yes, the revision starts in the same session. If you keep it an L, your words go in the intent, and the spec's size step cites them. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent.
 
 ### The S path
 
@@ -231,10 +233,11 @@ An L task ends with its spec approved on main; `/overload:build` builds it.
 
 1. **Spec**, written by the main agent, which held the discussion: why, what, decisions with their alternatives, test cases, the docs that change with the behavior, chunks. What the build needs from the discussion, your decisions and rulings with your words, goes in the spec: the journal does not reach the build. Its frontmatter's `depends_on` names the files it rests on. A decision that outlives the task also gets a decision record.
 2. **Probe** (`prober`), only for external facts the spec rests on (versions, APIs, a dependency's behavior), in a temporary folder outside the repository.
-3. **Spec review** (`spec-reviewer`): correctness, and a critique of the premises: was the problem seen, what is the strongest alternative, what is missing. It gets the spec and the code map, never a summary of the discussion, and does not read the journal. A later round gets the objections accepted and the diff since the round before, even of a spec not yet committed: it checks each is fixed, and objects only to what changed.
-4. **Split** (`spec-splitter`), above about 6–7 files or 10–15 test cases: the fewest chunks, each green alone, each test-first, of tests only, or neither.
-5. **Lessons and checkpoint**, the task's only checkpoint: you approve the spec and pick the lessons and backlog items to keep. A spec split into more than about 5 chunks is too large for one build: the checkpoint proposes to turn it into a plan, unless a plan is open, and for an item's spec into a revision of the plan that splits the item. On your go, `restart.sh --plan` leaves the spec's draft at its path, for the plan to start from, and the task goes on as a plan task; the plan task drops the draft, turned into the plan, and commits it with the plan, which cites it where an item starts from it.
-6. **Merge**: the spec is committed as `status: approved`. A task of docs only (specs, plans, their inputs, rules files, the backlog) closes without `check_integrate` and without the final review, which the spec review and your approval stand for: it takes in a moved main, runs `check`, writes what you picked, and merges. It ends by naming `/overload:build <spec>`, best after a `/clear`: the build needs none of this session's context.
+3. **Size** (`spec-splitter`, counting): the draft's chunks, counted before any review round, with a verdict, fits one L or beyond an L (about 5 chunks). One that fits goes on to the review without a question; one too incomplete to count goes back to 1. One beyond an L stops on a question: for an item's spec, a revision of the plan that splits the item, which is the default; for a spec of no plan, a plan, or, with a plan open, going on or waiting for it to end.
+4. **Spec review** (`spec-reviewer`): correctness, and a critique of the premises: was the problem seen, what is the strongest alternative, what is missing. It gets the spec and the code map, never a summary of the discussion, and does not read the journal. A later round gets the objections accepted and the diff since the round before, even of a spec not yet committed: it checks each is fixed, and objects only to what changed.
+5. **Split** (`spec-splitter`), always, even for one chunk: the fewest chunks, each under about 6–7 files or 10–15 test cases, each green alone, each test-first, of tests only, or neither.
+6. **Lessons and checkpoint**, the task's only checkpoint: you approve the spec and pick the lessons and backlog items to keep. A spec the splitter finds beyond an L after its review is too large for one build: the checkpoint proposes to turn it into a plan, unless a plan is open, and for an item's spec into a revision of the plan that splits the item. On your go, `restart.sh --plan` leaves the spec's draft at its path, for the plan to start from, and the task goes on as a plan task; the plan task drops the draft, turned into the plan, and commits it with the plan, which cites it where an item starts from it.
+7. **Merge**: the spec is committed as `status: approved`. A task of docs only (specs, plans, their inputs, rules files, the backlog) closes without `check_integrate` and without the final review, which the spec review and your approval stand for: it takes in a moved main, runs `check`, writes what you picked, and merges. It ends by naming `/overload:build <spec>`, best after a `/clear`: the build needs none of this session's context.
 
 ### A plan and its items
 
@@ -313,7 +316,7 @@ All are internal to the skills and called as `overload:<name>`.
 | `prober` | sonnet | checks external facts in a throwaway environment |
 | `spec-reviewer` | opus | reviews an L spec and challenges its premises, and in a build an expired spec or a correction; read-only |
 | `plan-reviewer` | opus | reviews a plan's cut into items, its cross-cutting decisions and its documents; read-only |
-| `spec-splitter` | sonnet | splits a spec into the fewest green chunks; read-only |
+| `spec-splitter` | sonnet | counts a spec's chunks before its review, then splits it into the fewest green chunks; read-only |
 | `step-test-author` | opus | writes a chunk's tests from the spec, before the code |
 | `step-implementer` | sonnet | writes a chunk's code until its tests pass |
 | `step-reviewer` | opus | reviews a chunk's code and tests; read-only |

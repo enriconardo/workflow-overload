@@ -9,7 +9,7 @@ A reviewer's later round judges what changed since the round before: a round tha
 
 | Review | Kept as | Logged as |
 |---|---|---|
-| spec (`phases/l-plan.md` 3) | `spec-review-<t>` | `spec review round <n> on <tree>: <k> blocking` |
+| spec (`phases/l-plan.md` 4) | `spec-review-<t>` | `spec review round <n> on <tree>: <k> blocking` |
 | plan (`phases/plan.md` 2) | `plan-review-<t>` | `plan review round <n> on <tree>: <k> blocking` |
 | a spec correction (`phases/l-chunk.md`) | `correction-review-<t>` | `correction review round <n> on <tree>: <k> blocking` |
 | step, chunk `<c>` (`phases/l-chunk.md` 5) | `chunk-<c>-review-<t>` | `step review chunk <c> round <n> on <tree>: <k> findings` |
