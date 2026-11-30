@@ -634,6 +634,8 @@ test_integrate_takes_a_new_plan_with_its_draft_dropped_and_no_other_spec() {
 
 test_integrate_takes_a_revision_with_its_new_draft_dropped() {
   draft_to_revision
+  out="$(at_checkpoint p/checkpoint)"
+  [[ "$out" == *"phase stays p/checkpoint: the draft .workflow/specs/s.md is not dropped"* ]] || fail "$out"
   drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
   out="$(at_checkpoint p/checkpoint)"
   [[ "$out" == *"phase: close/check"* ]] || fail "$out"
@@ -649,7 +651,7 @@ test_integrate_refuses_a_draft_main_already_holds() {
   drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
   bash "$SCRIPTS/journal.sh" set draft .workflow/specs/s.md
   at_checkpoint p/checkpoint >/dev/null
-  expect_fail "the draft .workflow/specs/s.md is on main already" integrate_now
+  expect_fail "the draft .workflow/specs/s.md is on main already, and a draft is a spec the task wrote: put the file back as main holds it, move the draft to a path of its own and journal.sh set draft <path>" integrate_now
 }
 
 test_integrate_refuses_a_draft_whose_link_fails() {
