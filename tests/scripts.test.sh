@@ -154,6 +154,23 @@ test_journal_set_inc_log() {
   expect_eq "$(sed -n '/^## /q; /^lessons:/p' .workflow/journal.md)" "lessons: 2"
 }
 
+test_journal_tree_snapshots_the_work_tree_for_a_later_diff() {
+  open_task
+  echo "staged" >STAGED.md
+  git add STAGED.md
+  index_before="$(git ls-files --stage)"
+  before="$(bash "$SCRIPTS/journal.sh" tree)"
+  [[ "$before" =~ ^[0-9a-f]{40,64}$ ]] || fail "not a tree hash: $before"
+  echo "# demo, longer" >README.md
+  echo "new" >NEW.md
+  bash "$SCRIPTS/journal.sh" log "review round 1 on $before"
+  after="$(bash "$SCRIPTS/journal.sh" tree)"
+  expect_eq "$(git diff --name-only "$before" "$after")" "$(printf 'NEW.md\nREADME.md')" "a modified and an untracked file, not the journal"
+  expect_eq "$(git ls-tree --name-only "$after" -- .workflow/journal.md)" "" "the journal out of the tree"
+  expect_eq "$(git ls-files --stage)" "$index_before" "the real index unchanged"
+  expect_eq "$(git status --porcelain -- NEW.md)" "?? NEW.md" "the untracked file left untracked"
+}
+
 test_journal_keeps_a_file_where_a_later_session_finds_it() {
   open_task
   printf 'map of the code\n' >"$WORK/map.md"
