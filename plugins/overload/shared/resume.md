@@ -13,6 +13,7 @@ A session interrupted, or restarted with `/clear`, resumes from the journal, und
    - `l/expiry`: *Expiry* in `phases/l-chunk.md`, from the first step the log does not show done.
    - `l/chunk-<n>/<step>`: `phases/l-chunk.md`, from the first chunk the spec does not tick. A change to the spec left uncommitted is a correction under way (`git diff HEAD -- <spec>`): take it up first, from its step in *A spec correction*. A chunk interrupted with uncommitted work: put that work in a stash named after the chunk (`git stash push -u -m "chunk <n>" -- <paths>`: stash paths, so that the journal and the spec stay out of it), log it, and restart the chunk from its first step, which the status lists: set the phase to it. Its earlier suite records stay; the test-author records again.
    - `close/check`: `shared/close.md` from 1.
-   - `close/review`: `shared/close.md`, a new round on `<sha>..HEAD`, `sha` being the HEAD the last logged round reviewed, or the whole range if none was logged.
+   - `close/review`: `shared/close.md`, a new round on `<sha>..HEAD`, `sha` being the HEAD the last logged round reviewed, with the findings kept from it, or the whole range if none was logged.
    - `close/lessons`, `close/checkpoint`, `close/write`, `close/integrate`: that step of `shared/close.md`, from its start. A checkpoint is shown again: the human's previous answer is in the log if they gave one.
+   In a spec, plan or correction review, the next round is a later round on the last one logged, as `shared/review-rounds.md` says; a step review starts from a first round, since its chunk restarts.
 4. Tell the human in one line where the task stands and what you do next.

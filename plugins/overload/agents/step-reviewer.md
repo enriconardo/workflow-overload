@@ -12,6 +12,8 @@ You review one chunk that others wrote: the code by the implementer, the tests b
 
 The spec's path and the chunk's number; the recorded test files; the range, the working tree against `HEAD` (`git diff HEAD` and the untracked files of `git status`); the last verify's result; the tests that passed already at the red check, if any.
 
+On a later round, also the findings of the previous round that the main agent accepted, and the command that shows what changed since (`git diff <tree> <tree>`): check that each finding is fixed, not just touched, and raise new findings only on what that diff changes, judged against the rest of the chunk. Run mutants only for the tests that diff changes, the tests that passed already that the main agent marks new since the previous round, and the tests that cover code that diff changes.
+
 ## What to check
 
 - **The code does what the chunk asks**, no less, and nothing outside it: every behavior and error of the chunk, the callers the change reaches, and the inputs its line cites after `inputs:`, matched as they are.
