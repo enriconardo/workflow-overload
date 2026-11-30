@@ -161,7 +161,7 @@ Branch names and commit messages follow the project's rules (its CLAUDE.md, its 
 | `.workflow/config` | main | the project's settings |
 | `.workflow/backlog.md` | main | the items you approved at a checkpoint |
 | `.workflow/journal.md` | the task's branch | phase, intent, candidates, open findings; dropped at the merge |
-| `.workflow/specs/` | main | the L specs: approved by a task, ticked chunk by chunk by their build, done at its merge, or dropped by a task with the reason |
+| `.workflow/specs/` | main | the L specs: approved by a task, ticked chunk by chunk by their build, done at its merge, or dropped by a task with the reason, a draft turned into a plan included, never approved |
 | `.workflow/plans/` | main | the plans: approved and revised by a task, an item ticked by the task that ends it, or dropped by a task with the reason; one open at a time |
 | `.workflow/inputs/<slug>/` | main | the documents given with a request, named as the spec or task that uses them |
 | `.workflow/reference/` | the working tree, briefly | the test-author's throwaway model of a type-level case; deleted before its suite is recorded |
@@ -233,7 +233,7 @@ An L task ends with its spec approved on main; `/overload:build` builds it.
 2. **Probe** (`prober`), only for external facts the spec rests on (versions, APIs, a dependency's behavior), in a temporary folder outside the repository.
 3. **Spec review** (`spec-reviewer`): correctness, and a critique of the premises: was the problem seen, what is the strongest alternative, what is missing. It gets the spec and the code map, never a summary of the discussion, and does not read the journal. A later round gets the objections accepted and the diff since the round before, even of a spec not yet committed: it checks each is fixed, and objects only to what changed.
 4. **Split** (`spec-splitter`), above about 6–7 files or 10–15 test cases: the fewest chunks, each green alone, each test-first, of tests only, or neither.
-5. **Lessons and checkpoint**, the task's only checkpoint: you approve the spec and pick the lessons and backlog items to keep. A spec split into more than about 5 chunks is too large for one build: the checkpoint proposes to turn it into a plan, unless a plan is open, and for an item's spec into a revision of the plan that splits the item. On your go, `restart.sh --plan` keeps the spec's draft out of the tree, for the plan to start from, and the task goes on as a plan task.
+5. **Lessons and checkpoint**, the task's only checkpoint: you approve the spec and pick the lessons and backlog items to keep. A spec split into more than about 5 chunks is too large for one build: the checkpoint proposes to turn it into a plan, unless a plan is open, and for an item's spec into a revision of the plan that splits the item. On your go, `restart.sh --plan` leaves the spec's draft at its path, for the plan to start from, and the task goes on as a plan task; the plan task drops the draft, turned into the plan, and commits it with the plan, which cites it where an item starts from it.
 6. **Merge**: the spec is committed as `status: approved`. A task of docs only (specs, plans, their inputs, rules files, the backlog) closes without `check_integrate` and without the final review, which the spec review and your approval stand for: it takes in a moved main, runs `check`, writes what you picked, and merges. It ends by naming `/overload:build <spec>`, best after a `/clear`: the build needs none of this session's context.
 
 ### A plan and its items
