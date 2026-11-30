@@ -651,7 +651,7 @@ test_integrate_refuses_a_draft_main_already_holds() {
   drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
   bash "$SCRIPTS/journal.sh" set draft .workflow/specs/s.md
   at_checkpoint p/checkpoint >/dev/null
-  expect_fail "the draft .workflow/specs/s.md is on main already" integrate_now
+  expect_fail "the draft .workflow/specs/s.md is on main already, and a draft is a spec the task wrote: put the file back as main holds it, move the draft to a path of its own and journal.sh set draft <path>" integrate_now
 }
 
 test_integrate_refuses_a_draft_whose_link_fails() {

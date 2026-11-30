@@ -92,7 +92,7 @@ if [[ -n "$draft" ]]; then
   git cat-file -e "HEAD:$draft" 2>/dev/null ||
     die "the draft $draft is not in the branch's last commit: the plan task commits it, dropped, with the plan."
   ! git cat-file -e "refs/heads/$main:$draft" 2>/dev/null ||
-    die "the draft $draft is on main already: a draft is a spec the task wrote, never one main holds."
+    die "the draft $draft is on main already, and a draft is a spec the task wrote: put the file back as main holds it, move the draft to a path of its own and journal.sh set draft <path>."
   reason="$(python3 "$OVERLOAD_SCRIPTS/spec.py" dropped "$draft" 2>&1)" ||
     die "$draft is not dropped with its reason: ${reason#spec.py: "$draft": }."
   linked="$(python3 "$OVERLOAD_SCRIPTS/spec.py" link "$draft" 2>&1)" || die "$linked"
