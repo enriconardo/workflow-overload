@@ -14,7 +14,7 @@ Write the intent to a file outside the repository: what changes and why, with th
 bash <scripts>/branch.sh <P|D> <name> <intent-file> --change <doc> [--map <file>] [--inputs <slug> <file>...]
 ```
 
-`P` revises the open plan; `D` drops the open plan or the spec. The script refuses a document main does not hold approved, a spec with `P`, a drop while an item of the plan is open on a branch, and either while the plan's acceptance is: that task stops or ends first. New inputs of a revision go in a folder of the plan's name.
+`P` revises the open plan; `D` drops the open plan or the spec. The script refuses a document main does not hold approved, a spec with `P`, a drop while an item of the plan is open on a branch, and either while the plan's acceptance is: that task stops or ends first. New inputs of a revision go in a folder of its own, `<plan's name>-<the revision's description>`, its paths added to the plan's `inputs`.
 
 ## A revision — tier P
 
