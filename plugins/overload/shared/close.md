@@ -13,7 +13,7 @@ Every task ends here: an S task, the spec task of an L, a plan task, a change of
 Run the `overload:code-reviewer` agent with:
 
 - the intent, the spec or the plan: with a spec (the journal's `spec`), its path; on a plan task (the journal's `plan`, and no `item`), the plan's, and in an acceptance also the journal's path, whose log's `acceptance step` lines name the failures the fixes answer; otherwise the journal's path and its section *Intent*;
-- the range: first round `<base>..HEAD`, with `base` from the journal; a later round, as `shared/review-rounds.md` says, the previous findings you accepted and `<sha>..HEAD`, `sha` being the HEAD the previous round reviewed;
+- the range: first round `<base>..HEAD`, with `base` from the journal; a later round, as `shared/review-rounds.md` says, the previous findings you fixed and `<sha>..HEAD`, `sha` being the HEAD the previous round reviewed;
 - the config's `rules`;
 - in a build of a spec, the command that shows how the recorded suites changed after the test-author handed them over: `bash <scripts>/suite.sh diff`. When the spec has one chunk, also the step reviewer's mandate: the tests cover the chunk, and none is vacuous.
 

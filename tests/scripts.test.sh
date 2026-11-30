@@ -163,7 +163,7 @@ test_journal_tree_snapshots_the_work_tree_for_a_later_diff() {
   [[ "$before" =~ ^[0-9a-f]{40,64}$ ]] || fail "not a tree hash: $before"
   echo "# demo, longer" >README.md
   echo "new" >NEW.md
-  bash "$SCRIPTS/journal.sh" log "review round 1 on $before"
+  bash "$SCRIPTS/journal.sh" log "spec review round 1 on $before: 1 blocking"
   after="$(bash "$SCRIPTS/journal.sh" tree)"
   expect_eq "$(git diff --name-only "$before" "$after")" "$(printf 'NEW.md\nREADME.md')" "a modified and an untracked file, not the journal"
   expect_eq "$(git ls-tree --name-only "$after" -- .workflow/journal.md)" "" "the journal out of the tree"
