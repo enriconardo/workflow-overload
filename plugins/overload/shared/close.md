@@ -13,11 +13,11 @@ Every task ends here: an S task, the spec task of an L, a plan task, a change of
 Run the `overload:code-reviewer` agent with:
 
 - the intent, the spec or the plan: with a spec (the journal's `spec`), its path; on a plan task (the journal's `plan`, and no `item`), the plan's, and in an acceptance also the journal's path, whose log's `acceptance step` lines name the failures the fixes answer; otherwise the journal's path and its section *Intent*;
-- the range: first round `<base>..HEAD`, with `base` from the journal; a later round, the previous findings and `<sha>..HEAD`, `sha` being the HEAD the previous round reviewed;
+- the range: first round `<base>..HEAD`, with `base` from the journal; a later round, as `shared/review-rounds.md` says, the previous findings you accepted and `<sha>..HEAD`, `sha` being the HEAD the previous round reviewed;
 - the config's `rules`;
 - in a build of a spec, the command that shows how the recorded suites changed after the test-author handed them over: `bash <scripts>/suite.sh diff`. When the spec has one chunk, also the step reviewer's mandate: the tests cover the chunk, and none is vacuous.
 
-At every round, log the round with the HEAD it reviewed (`journal.sh log "review round <n> on <sha>: <k> blocking"`). For each finding:
+At every round, keep the reviewer's output and log the round with the HEAD it reviewed, as `shared/review-rounds.md` says. For each finding:
 
 - **blocking, one right answer**: fixed (by you, or by the step-implementer in a build of a spec), starting from a test that reproduces it when it is a bug; verify; commit the fixes on their own; then a new round on the new range;
 - **blocking, needs judgment**: under *Open findings*, for the checkpoint;
