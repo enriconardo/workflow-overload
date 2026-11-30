@@ -27,7 +27,7 @@ bash <scripts>/branch.sh <P|D> <name> <intent-file> --change <doc> [--map <file>
 - **The checkpoint** shows the revision first: each item added, removed or changed, with what changes and why; the specs dropped, and those kept for their build's review.
 - **After the merge**, the status names the next item, which may have changed.
 
-`integrate.sh` refuses a revision that changes a ticked item or one open on a branch, ticks an item, leaves approved the spec of an item it removes, or changes another spec or plan.
+`integrate.sh` refuses a revision that changes a ticked item or one open on a branch, ticks an item, leaves approved the spec of an item it removes, or changes another spec or plan but its draft, dropped.
 
 ## A drop — tier D
 
