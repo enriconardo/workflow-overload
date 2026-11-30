@@ -13,8 +13,11 @@ set -euo pipefail
 #
 # --plan turns the task of a spec not approved yet, too large for one spec,
 # into a plan task on the same branch: tier P, phase p/plan, the spec's
-# draft kept under the state folder (logged as `spec`) and taken out of the
-# tree, for the plan to start from. A spec of no plan becomes a new plan,
+# draft left at its path, for the plan to start from, and named in the
+# header as `draft` when the file exists; the plan task marks it dropped,
+# turned into the plan, and commits it with the plan, which cites it. A
+# kept file would end with the branch's merge, and the items born from the
+# split need the draft after it. A spec of no plan becomes a new plan,
 # refused while main holds a plan open: one plan at a time, and the spec
 # stays a spec. An item's spec becomes a revision of its plan, which splits
 # the item: never a plan in the plan. The journal then names the plan as
@@ -71,18 +74,13 @@ if ((to_plan)); then
     done < <(git ls-tree -r --name-only "refs/heads/$main" -- .workflow/plans/)
   fi
   spec="$(journal_get spec)"
-  kept=""
-  if [[ -n "$spec" && -f "$spec" ]]; then
-    journal keep spec "$spec" >/dev/null
-    kept="$(state_dir)/kept/$branch/spec.md"
-    git rm -q --cached --ignore-unmatch -- "$spec"
-    rm -f -- "$spec"
-  fi
+  [[ -n "$spec" && -f "$spec" ]] || spec=""
   # The header loses the spec and the item: the task now writes a plan.
   awk '/^## / { body = 1 } body || !/^(spec|item): / { print }' "$JOURNAL_FILE" >"$JOURNAL_FILE.new" &&
     mv "$JOURNAL_FILE.new" "$JOURNAL_FILE"
   journal set tier P
   journal set phase p/plan
+  [[ -z "$spec" ]] || journal set draft "$spec"
   [[ -z "$item" ]] || journal set change "$plan"
   journal log "tier P: $reason"
   rm -f "$(item_records_dir)/$branch"
@@ -91,7 +89,7 @@ if ((to_plan)); then
   else
     echo "On '$branch', tier P, phase p/plan: a new plan."
   fi
-  [[ -z "$kept" ]] || echo "The spec's draft is kept as $kept, out of the tree: the plan starts from it."
+  [[ -z "$spec" ]] || echo "The spec's draft stays as $spec, the journal's draft, for the plan to start from: mark it dropped, turned into the plan, and commit it with the plan."
   exit 0
 fi
 

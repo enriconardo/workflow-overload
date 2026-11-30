@@ -327,10 +327,10 @@ change_task() {
   bash "$SCRIPTS/branch.sh" "$1" "$2" "$(intent)" --change "$3"
 }
 
-# drop_doc <doc> [<reason>]: sets the document dropped, with the reason
-# under ## Dropped when one is given.
+# drop_doc <doc> [<reason>]: sets the document dropped, whatever its status,
+# with the reason under ## Dropped when one is given.
 drop_doc() {
-  sed -i.bak 's/^status: approved/status: dropped/' "$1" && rm "$1.bak"
+  sed -i.bak 's/^status: .*/status: dropped/' "$1" && rm "$1.bak"
   [[ -z "${2:-}" ]] || printf '\n## Dropped\n%s\n' "$2" >>"$1"
 }
 
@@ -523,12 +523,20 @@ test_restart_turns_a_spec_task_into_a_plan_task() {
   expect_eq "$(bash "$SCRIPTS/journal.sh" get phase)" p/plan
   expect_eq "$(bash "$SCRIPTS/journal.sh" get spec)" ""
   expect_eq "$(git branch --show-current)" feature/greet/default-name
-  [[ ! -e .workflow/specs/s.md ]] || fail "the draft spec stayed in the tree"
-  kept="$(sed -n 's/^- .* spec: //p' .workflow/journal.md)"
-  [[ "$out" == *"$kept"* ]] || fail "$out"
-  [[ "$(cat "$kept")" == *"# Greet"* ]] || fail "the spec is not kept"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get draft)" .workflow/specs/s.md
+  [[ "$(cat .workflow/specs/s.md)" == *"# Greet"* ]] || fail "the draft left the tree"
+  [[ "$out" == *"The spec's draft stays as .workflow/specs/s.md"* ]] || fail "$out"
+  [[ ! -e .git/overload/kept/feature/greet/default-name/spec.md ]] || fail "the draft is kept under the state folder"
   [[ -f "$(sed -n 's/^- .* map: //p' .workflow/journal.md)" ]] || fail "the map is gone"
   [[ "$(cat .workflow/journal.md)" == *"tier P: seven chunks"* ]] || fail "reason not logged"
+  # No spec on disk: no draft.
+  leave_task
+  rm -f .workflow/specs/s.md
+  open_l_task feature/greet/other
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/s.md
+  out="$(bash "$SCRIPTS/restart.sh" --plan "seven chunks")"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get draft)" ""
+  [[ "$out" != *"draft"* ]] || fail "$out"
 }
 
 test_restart_keeps_a_spec_while_a_plan_is_open() {
@@ -551,6 +559,10 @@ test_restart_turns_an_item_s_spec_task_into_a_revision_of_its_plan() {
   expect_eq "$(bash "$SCRIPTS/journal.sh" get plan)" "$PLAN"
   expect_eq "$(bash "$SCRIPTS/journal.sh" get change)" "$PLAN"
   expect_eq "$(bash "$SCRIPTS/journal.sh" get item)" ""
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get spec)" ""
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get draft)" .workflow/specs/s.md
+  [[ -f .workflow/specs/s.md ]] || fail "the draft left the tree"
+  [[ ! -e .git/overload/kept/feature/greet/default/spec.md ]] || fail "the draft is kept under the state folder"
   [[ ! -e .git/overload/items/feature/greet/default ]] || fail "the branch still works the item"
 }
 
@@ -563,6 +575,108 @@ test_restart_to_a_plan_takes_only_a_spec_task_before_its_approval() {
   bash "$SCRIPTS/journal.sh" set phase close/check
   expect_fail "phase close/check" bash "$SCRIPTS/restart.sh" --plan "why"
   expect_fail "Usage" bash "$SCRIPTS/restart.sh" --plan
+}
+
+# A draft turned into a plan stays in the repository, dropped, for the
+# plan to cite.
+
+# draft_to_plan: a spec task of no plan, its draft turned into a plan task
+# that writes the approved plan.
+draft_to_plan() {
+  open_l_task
+  write_spec draft "- [ ] 1. Greet (test-first): a.ts"
+  bash "$SCRIPTS/restart.sh" --plan "seven chunks" >/dev/null
+  write_plan approved
+  bash "$SCRIPTS/journal.sh" set plan "$PLAN"
+}
+
+# draft_to_revision: the spec task of item 2, turned into a revision of the
+# plan that splits it.
+draft_to_revision() {
+  plan_on_main
+  tick_item 1
+  git commit -qam "feat(greet): item 1"
+  open_item L feature/greet/default 2 >/dev/null
+  item_spec draft 2
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/s.md
+  bash "$SCRIPTS/restart.sh" --plan "item 2 splits in two" >/dev/null
+  sed -i.bak 's/the default name;/the default name, from the config;/' "$PLAN" && rm "$PLAN.bak"
+}
+
+test_commit_ends_a_plan_task_once_its_draft_is_dropped_with_its_reason() {
+  draft_to_plan
+  out="$(at_checkpoint p/checkpoint)"
+  [[ "$out" == *"phase stays p/checkpoint: the draft .workflow/specs/s.md is not dropped with its reason"* ]] || fail "$out"
+  drop_doc .workflow/specs/s.md
+  out="$(at_checkpoint p/checkpoint)"
+  [[ "$out" == *"phase stays p/checkpoint: the draft .workflow/specs/s.md is not dropped with its reason: no reason under ## Dropped"* ]] || fail "$out"
+  printf '\n## Dropped\nTurned into the plan %s.\n' "$PLAN" >>.workflow/specs/s.md
+  out="$(at_checkpoint p/checkpoint)"
+  [[ "$out" == *"phase: close/check"* ]] || fail "$out"
+}
+
+test_integrate_takes_a_new_plan_with_its_draft_dropped_and_no_other_spec() {
+  draft_to_plan
+  at_checkpoint p/checkpoint >/dev/null
+  expect_fail ".workflow/specs/s.md is not dropped with its reason: status is draft, not dropped" integrate_now
+  drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
+  mkdir -p .workflow/specs
+  printf -- '---\nstatus: dropped\n---\n\n# Other\n\n## Dropped\nNot needed.\n' >.workflow/specs/other.md
+  verified_change 'docs(greet): drop the draft'
+  expect_fail "the task changes .workflow/specs/other.md: a new plan brings no spec but its draft, dropped" integrate_now
+  git rm -q .workflow/specs/other.md
+  verified_change 'docs(greet): no other spec'
+  close_docs_only
+  out="$(integrate_now)"
+  [[ "$out" == *"integrated"* ]] || fail "$out"
+  expect_eq "$(git show main:.workflow/specs/s.md | sed -n 2p)" "status: dropped"
+}
+
+test_integrate_takes_a_revision_with_its_new_draft_dropped() {
+  draft_to_revision
+  drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
+  out="$(at_checkpoint p/checkpoint)"
+  [[ "$out" == *"phase: close/check"* ]] || fail "$out"
+  close_docs_only
+  out="$(integrate_now)"
+  [[ "$out" == *"integrated"* ]] || fail "$out"
+}
+
+test_integrate_refuses_a_draft_main_already_holds() {
+  item_spec_on_main
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  sed -i.bak 's/the default name;/the default name, from the config;/' "$PLAN" && rm "$PLAN.bak"
+  drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
+  bash "$SCRIPTS/journal.sh" set draft .workflow/specs/s.md
+  at_checkpoint p/checkpoint >/dev/null
+  expect_fail "the draft .workflow/specs/s.md is on main already" integrate_now
+}
+
+test_integrate_refuses_a_draft_whose_link_fails() {
+  draft_to_revision
+  sed -i.bak '/^plan: /d' .workflow/specs/s.md && rm .workflow/specs/s.md.bak
+  drop_doc .workflow/specs/s.md "Turned into the plan $PLAN."
+  at_checkpoint p/checkpoint >/dev/null
+  expect_fail "a spec of a plan's item names both" integrate_now
+}
+
+test_integrate_refuses_a_draft_not_committed() {
+  draft_to_plan
+  rm .workflow/specs/s.md
+  at_checkpoint p/checkpoint >/dev/null
+  expect_fail "the draft .workflow/specs/s.md is not in the branch's last commit" integrate_now
+}
+
+test_integrate_refuses_a_spec_task_on_a_spec_main_holds() {
+  for status in approved "done" dropped; do
+    spec_on_main "$status" " "
+    open_l_task "feature/greet/$status"
+    write_spec approved "- [ ] 1. Greet (test-first): a.ts" "- [ ] 2. More (test-first): b.ts"
+    out="$(at_checkpoint l/checkpoint)"
+    [[ "$out" == *"phase: close/check"* ]] || fail "$out"
+    expect_fail "main holds .workflow/specs/s.md already: a spec task writes a new spec" integrate_now
+    leave_task
+  done
 }
 
 # The acceptance: /overload:build <plan>, once every item is ticked.
