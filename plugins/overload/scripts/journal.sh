@@ -14,6 +14,11 @@ set -euo pipefail
 #                                   in the state folder, which outlives the
 #                                   session, unlike a scratchpad, and logs
 #                                   its path
+#   journal.sh tree                 the hash of a tree of the working tree,
+#                                   untracked files in, the journal out, so
+#                                   that a later `git diff <tree> <tree>`
+#                                   shows what changed between two review
+#                                   rounds; the real index is left as it is
 #   journal.sh show                 the whole journal
 
 # shellcheck source=lib.sh
@@ -21,7 +26,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 in_project
 
 usage() {
-  echo "Usage: journal.sh get <key> | set <key> <value> | inc <key> | log <text> | keep <name> <file> | show" >&2
+  echo "Usage: journal.sh get <key> | set <key> <value> | inc <key> | log <text> | keep <name> <file> | tree | show" >&2
   exit 2
 }
 
@@ -85,6 +90,10 @@ case "${1:-}" in
     cp -- "$3" "$kept/$2.md"
     printf -- '- %s %s: %s\n' "$(now)" "$2" "$kept/$2.md" >>"$JOURNAL_FILE"
     echo "kept as $kept/$2.md, logged in the journal as '$2'"
+    ;;
+  tree)
+    (($# == 1)) || usage
+    work_tree_hash
     ;;
   show)
     cat "$JOURNAL_FILE"
