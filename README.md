@@ -245,7 +245,7 @@ A change with several groups of independent decisions, or several areas a consum
 - **Items** in order, each a task that leaves main green and coherent by itself, with its estimated tier, the requirements it covers, the one it closes when several items cover a requirement, and the items it depends on.
 - **Acceptance**, the steps a person runs once every item is done, written now with the requirements; with a CI, a last step checks main is green after the push.
 
-`plan.sh` checks its format: every requirement covered, closed and, when it needs one, tried by a step. `plan-reviewer` judges what a script cannot: whether each item leaves main green and coherent, the order, an item too large, a decision deferred that conditions every item, the decisions and documents against the plan. You approve it at the task's only checkpoint, and it merges like a spec, without the final review.
+`plan.sh` checks its format: every requirement covered, closed and, when it needs one, tried by a step. `plan-reviewer` judges what a script cannot: whether each item leaves main green and coherent, the order, an item too large, a decision deferred that conditions every item, the decisions and documents against the plan. A later round gets the objections accepted and the diff since the round before, and objects only to what changed. You approve it at the task's only checkpoint, and it merges like a spec, without the final review.
 
 Then `/overload:task <plan> <n>` opens an item: its brainstorming starts from the item's intent and asks only what the plan leaves open, and the plan's estimate is the tier it proposes. An S item is a task like any other; an L item's spec names its plan and item, its reviewer reads the plan, and its build watches the plan for changes since the spec's approval. The task that ends an item, the S or the build, ticks it in the plan in its last commit, and refines the acceptance steps its change affects; an unknown of the plan it answers, it ticks with the answer, as does an L item's spec task when its prober answers one; what it finds that changes later items goes to its checkpoint as a revision, never into the plan by itself. `integrate.sh` refuses an item's task that changes another item, or leaves its own unticked.
 
@@ -273,7 +273,7 @@ Then each chunk ends in one green commit, written by agents that did not write t
 5. **Verify**, `check` and every suite recorded on the branch, then the **step review** (`step-reviewer`): the code does what the chunk asks, and the tests cover it; a later round judges what changed since the one before.
 6. **Commit** the chunk, its tests, its code and its tick in the spec.
 
-A spec found wrong halfway stops the chunk: any change to it but a tick (a chunk's type, a ruling on a case it left open, a chunk added at the checkpoint) is a correction, reviewed by `spec-reviewer` on its diff, and waits for your go. A spec whose premise is gone goes back to `/overload:task`.
+A spec found wrong halfway stops the chunk: any change to it but a tick (a chunk's type, a ruling on a case it left open, a chunk added at the checkpoint) is a correction, reviewed by `spec-reviewer` on its diff, a later round on what changed since the one before, and waits for your go. A spec whose premise is gone goes back to `/overload:task`.
 
 ### The acceptance of a plan
 

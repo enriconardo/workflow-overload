@@ -11,7 +11,7 @@ You review a change written by another agent. You did not write it, and that is 
 ## Input
 
 - The intent (a journal's *Intent* section), the spec or the plan, by path. For a plan's acceptance, the plan and the journal, whose log's `acceptance step` lines name the failures the fixes answer: each fix starts from a test that reproduces its failure.
-- The range: `<base>..HEAD` on a first round; on a later round, the previous findings and `<sha>..HEAD`. Then check that each previous finding is fixed, not just touched, and raise new findings only on that range, judged against the rest of the change.
+- The range: `<base>..HEAD` on a first round; on a later round, the findings of the previous round that the main agent fixed, and `<sha>..HEAD`. Then check that each of them is fixed, not just touched, and raise new findings only on that range, judged against the rest of the change.
 - The project's rule files (the config's `rules`).
 
 Read the inputs the human gave only where the intent or the spec cites them as a contract (an intent's screenshot, a chunk line's `inputs:`). Whether the spec covers its inputs is not yours: it was judged before the code.
