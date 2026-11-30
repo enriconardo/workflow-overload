@@ -40,7 +40,7 @@ For an item of a plan only: each change the reviews found that later items need,
 - [ ] 1. <title> (test-first | no test-first | tests only): the files, the test cases it covers[; signatures: the existing declarations whose signature changes][; dependencies: the packages it adds][; inputs: those its code must match as they are]
 ```
 
-**The spec of a plan's item** (the journal's `plan` and `item`) builds that item and no more. It cites by ID the requirements the item covers, in *What* and *Test cases*; for a requirement the item closes, a test case proves it across the items, which the test-author writes before the code like any other. Its *Docs* names the plan when the item changes how one of its acceptance steps is run.
+**The spec of a plan's item** (the journal's `plan` and `item`) builds that item and no more. It cites by ID the requirements the item covers, in *What* and *Test cases*; for a requirement the item closes, a test case proves it across the items, which the test-author writes before the code like any other. Its *Docs* names the plan when the item changes how one of its acceptance steps is run. Where the plan cites a draft for the item, a spec dropped when it was turned into the plan, start from it at a path of your own: a dropped file never goes back.
 
 **What the build needs from the journal** goes in the spec before each spec review round, so that the reviewer judges it too: the human's decisions and rulings that bear on the code, in *Decisions*, marked as theirs with their words; a ruling on one chunk, in that chunk's line.
 
@@ -78,7 +78,7 @@ One message to the human, the task's only checkpoint: what changes according to 
 
 **More than about 5 chunks**: the spec is too large for one build, and the checkpoint proposes, before anything else, to turn it into a plan. A spec of no plan becomes a plan, unless a plan is open (the status's *open plan*): then it stays a spec, and the human hears why. An item's spec becomes a revision of its plan, which splits the item: never a plan in the plan.
 
-The human approves the spec and picks the lessons and backlog items to keep, or sends the spec back for corrections (to 1, then 3), or the requirements back to the brainstorming, or has it turned into a plan: `bash <scripts>/restart.sh --plan "<reason>"`. It keeps the spec's draft for you to start from, out of the tree, and sets the task to the plan's first phase; go on with `phases/plan.md` from 1, and on an item, with the differences of *A revision* in `phases/change.md`. Log their words.
+The human approves the spec and picks the lessons and backlog items to keep, or sends the spec back for corrections (to 1, then 3), or the requirements back to the brainstorming, or has it turned into a plan: `bash <scripts>/restart.sh --plan "<reason>"`. It leaves the spec's draft at its path, named in the journal as `draft`, for the plan to start from, and sets the task to the plan's first phase; go on with `phases/plan.md` from 1, and on an item, with the differences of *A revision* in `phases/change.md`. Log their words.
 
 ## 8. Commit the spec
 

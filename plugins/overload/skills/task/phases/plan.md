@@ -4,7 +4,7 @@ A change too large for one spec becomes a plan: a sequence of tasks, its items, 
 
 ## 1. Plan — phase `p/plan`
 
-You write it, for the reason you write a spec: you hold the discussion with the human. Start from the explorer's map; if the brainstorming logged none, run the `overload:code-explorer` agent now, as `phases/brainstorm.md` says, and keep its file: `journal.sh keep map <path>`. Write the plan at `.workflow/plans/<YYYY-MM-DD>-<description>.md`, or, with inputs (the journal's *Inputs*), at `.workflow/plans/<slug>.md`, named as their folder, and record its path: `journal.sh set plan <path>`. The inputs stay the source: each point of an input becomes a requirement, or is named in *Out of scope*. A task turned from a spec too large (the log's kept `spec`) starts from that draft: its behaviors, test cases and decisions become requirements, items and cross-cutting decisions, and its inputs stay the task's.
+You write it, for the reason you write a spec: you hold the discussion with the human. Start from the explorer's map; if the brainstorming logged none, run the `overload:code-explorer` agent now, as `phases/brainstorm.md` says, and keep its file: `journal.sh keep map <path>`. Write the plan at `.workflow/plans/<YYYY-MM-DD>-<description>.md`, or, with inputs (the journal's *Inputs*), at `.workflow/plans/<slug>.md`, named as their folder, and record its path: `journal.sh set plan <path>`. The inputs stay the source: each point of an input becomes a requirement, or is named in *Out of scope*. A task turned from a spec too large (the journal's `draft`) starts from that draft: its behaviors, test cases and decisions become requirements, items and cross-cutting decisions. Set the draft `status: dropped`, with a `## Dropped` that says "turned into the plan `<path>`"; cite it by path where an item is to start from it; and add the inputs of the spec you turned to the plan's `inputs`.
 
 ```
 ---
@@ -53,7 +53,7 @@ Before each review round, `bash <scripts>/plan.sh check <plan>`: it lists each w
 
 ## 2. Plan review — phase `p/review`
 
-Run the `overload:plan-reviewer` agent with the plan's path, the map's path (the journal's `map`), the inputs' paths, the paths of the documents that land with the plan, and the config's `rules`. Never a summary of the discussion. Each round, and what a later one gets, as `shared/review-rounds.md` says.
+Run the `overload:plan-reviewer` agent with the plan's path, the map's path (the journal's `map`), the inputs' paths, the paths of the documents that land with the plan, the journal's `draft` when it has one, and the config's `rules`. Never a summary of the discussion. Each round, and what a later one gets, as `shared/review-rounds.md` says.
 
 Settle each objection as `phases/l-plan.md` step 3 settles a spec reviewer's: accept it and fix the plan, or reject it with a reason under *Open findings*; a question only the human can answer goes to them now. At most three rounds, then `shared/escalate.md`.
 
@@ -69,4 +69,4 @@ The human approves the plan and picks the lessons and backlog items to keep, or 
 
 ## 5. Commit the plan
 
-Set `status: approved`, run `plan.sh check` again, then verify and commit the plan, its documents and its inputs. The commit moves the phase to `close/check`: go on with `shared/close.md` from 1. A task of docs only goes from its verify to the writing of the lessons and backlog items the human picked, with no final review; one that changes more has the whole close.
+Set `status: approved`, run `plan.sh check` again, then verify and commit the plan, its documents, its inputs and the journal's `draft`, dropped. The commit moves the phase to `close/check`: go on with `shared/close.md` from 1. A task of docs only goes from its verify to the writing of the lessons and backlog items the human picked, with no final review; one that changes more has the whole close.

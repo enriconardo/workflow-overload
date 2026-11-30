@@ -9,8 +9,11 @@ set -euo pipefail
 # without the journal, whose result is the branch's verified tree, and
 # deletes the branch and its records. A branch with a spec holds it as its
 # command leaves it: approved with a chunk to build after /overload:task,
-# done after /overload:build. A plan task brings its plan approved, in
-# format, no item ticked, and no other plan open on main. A task on an item
+# done after /overload:build; a spec task's spec is new to main. A spec's
+# draft turned into a plan (the journal's `draft`) is committed, new to
+# main, dropped with its reason, and names its plan and item well, or
+# neither. A plan task brings its plan approved, in format, no item ticked,
+# no other plan open on main, and no spec but its draft. A task on an item
 # of the plan changes no other item, which only a revision does, and leaves
 # its item ticked, but for the task of an L item's spec, whose build ticks
 # it. An acceptance (/overload:build <plan>) leaves every step of the plan
@@ -19,12 +22,12 @@ set -euo pipefail
 # a revision merged meanwhile included; it changes no spec, and no plan but
 # its own. A change of a decision main holds (the journal's `change`) changes
 # that plan or spec as its tier allows: a revision (P) changes no item
-# ticked, ticks none, and changes none a branch works; a drop (D) leaves
-# the document dropped with its reason and its plan's items as they are; a
-# revision waits while the plan's acceptance is open on a branch. Either
-# drops, with its reason, the approved spec of each item it removes
-# or drops, and changes no other spec or plan. A refusal leaves main as it
-# was.
+# ticked, ticks none, changes none a branch works, and may bring its
+# draft; a drop (D) leaves the document dropped with its reason and its
+# plan's items as they are; a revision waits while the plan's acceptance is
+# open on a branch. Either drops, with its reason, the approved spec of
+# each item it removes or drops, and changes no other spec or plan. A
+# refusal leaves main as it was.
 #
 #   integrate.sh
 
@@ -75,9 +78,24 @@ $(grep '^- \[ \]' "$spec")"
     fi
     [[ "$status" == "done" ]] || die "$spec is not 'status: done': set it, verify and commit, then integrate."
   else
+    ! git cat-file -e "refs/heads/$main:$spec" 2>/dev/null ||
+      die "main holds $spec already: a spec task writes a new spec, at a path of its own."
     [[ "$status" == approved ]] || die "$spec is not 'status: approved': the human approves it at the checkpoint, then it is committed."
     grep -q $'\topen\t' <<<"$chunks" || die "$spec has no chunk left to build: /overload:build would have nothing to do."
   fi
+fi
+
+# A spec's draft turned into a plan: in the repository, new, dropped, cited
+# by the plan.
+draft="$(journal_get draft)"
+if [[ -n "$draft" ]]; then
+  git cat-file -e "HEAD:$draft" 2>/dev/null ||
+    die "the draft $draft is not in the branch's last commit: the plan task commits it, dropped, with the plan."
+  ! git cat-file -e "refs/heads/$main:$draft" 2>/dev/null ||
+    die "the draft $draft is on main already: a draft is a spec the task wrote, never one main holds."
+  reason="$(python3 "$OVERLOAD_SCRIPTS/spec.py" dropped "$draft" 2>&1)" ||
+    die "$draft is not dropped with its reason: ${reason#spec.py: "$draft": }."
+  linked="$(python3 "$OVERLOAD_SCRIPTS/spec.py" link "$draft" 2>&1)" || die "$linked"
 fi
 
 # The plan as its task leaves it, and an item's task within its item.
@@ -118,6 +136,9 @@ $items"
     [[ -z "$ticked" ]] || die "item $ticked of $plan is ticked: a plan reaches main with no item ticked."
     other="$(open_plans | grep -vxF -- "$plan" | head -n 1 || true)"
     [[ -z "$other" ]] || die "a plan is open on main already, $other: one plan at a time."
+    while IFS= read -r file; do
+      [[ "$file" == "$draft" ]] || die "the task changes $file: a new plan brings no spec but its draft, dropped."
+    done < <(git diff --name-only --no-renames "refs/heads/$main" HEAD -- .workflow/specs/)
   else
     was="$(mktemp)"
     if ! git show "refs/heads/$main:$plan" >"$was" 2>/dev/null; then
@@ -206,6 +227,7 @@ if [[ -n "$change" ]]; then
   # each is dropped, with its reason, in this task.
   allowed=" "
   [[ "$change" != .workflow/specs/* ]] || allowed+="$change "
+  [[ -z "$draft" ]] || allowed+="$draft "
   if [[ -n "$changed_plan" ]]; then
     while IFS= read -r spec_path; do
       [[ -n "$spec_path" ]] || continue

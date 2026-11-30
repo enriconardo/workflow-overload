@@ -1,6 +1,6 @@
 # A change of a decision on main
 
-A plan approved on main, or a spec approved and not built, is a decision: it changes only through a task of its own, which the human approves at its checkpoint as they approved the decision. The open plan is revised or dropped; a spec is dropped. A spec changes otherwise in its build, as a correction that its reviewer judges, or is dropped and written anew; a spec built (`status: done`) is code on main, which a new request changes.
+A plan approved on main, or a spec approved and not built, is a decision: it changes only through a task of its own, which the human approves at its checkpoint as they approved the decision. The open plan is revised or dropped; a spec is dropped. A spec changes otherwise in its build, as a correction that its reviewer judges, or is dropped and written anew; a spec is also dropped, never approved, as a draft turned into a plan (`phases/plan.md` 1); a spec built (`status: done`) is code on main, which a new request changes.
 
 ## 1. Understand
 

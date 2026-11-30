@@ -22,7 +22,8 @@ set -euo pipefail
 # l/checkpoint to close/check when it holds the spec approved with a chunk
 # to build, which ends a spec task; from p/checkpoint
 # to close/check when it holds the plan approved, in format, with no item
-# ticked, which ends a plan task, or ticked as main had them, on a revision;
+# ticked, which ends a plan task, or ticked as main had them, on a revision,
+# and the journal's draft, if any, dropped with its reason;
 # from d/checkpoint to close/check when it holds the dropped spec or plan
 # with its reason; from any step of l/chunk-<n> to the next
 # open chunk's first step, or close/check, when it ticks chunk <n> and no
@@ -123,6 +124,8 @@ case "$phase" in
       stays="$items"
     elif [[ -z "$(journal_get change)" ]] && ticked="$(awk -F'\t' '$2 == "done" { print $1; exit }' <<<"$items")" && [[ -n "$ticked" ]]; then
       stays="item $ticked is ticked: a plan reaches main with no item ticked."
+    elif draft="$(journal_get draft)" && [[ -n "$draft" ]] && ! reason="$(python3 "$OVERLOAD_SCRIPTS/spec.py" dropped "$draft" 2>&1)"; then
+      stays="the draft $draft is not dropped with its reason: ${reason#spec.py: "$draft": }."
     else
       next=close/check
     fi
