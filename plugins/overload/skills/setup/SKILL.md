@@ -3,7 +3,7 @@ name: setup
 description: Configures a project for Workflow Overload by writing its .workflow/config. Runs only when the user types /overload:setup.
 disable-model-invocation: true
 argument-hint: "[guidance]"
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh setup), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh setup), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/telemetry.sh:*)
 ---
 
 # Workflow Overload: setup
@@ -47,3 +47,5 @@ Show the human the final config, verify's result and the probe's, in a few lines
 
 1. the text added to the rule files and the folder of decision records, in a commit of its own;
 2. the config and the backlog file, in one commit (`chore: adopt workflow overload`, or the project's equivalent; on a later run, `chore: update the workflow config`). Nothing else goes in it.
+
+With `telemetry = true` in the config, a defect of the plugin itself that this run met (a proposal against its agent's definition, a script that refused wrongly) is reported as `${CLAUDE_PLUGIN_ROOT}/shared/rules.md` says under *A defect of the workflow*, with `phase: setup`; your last message ends with the reports, as `bash <scripts>/telemetry.sh defects` prints them: they leave at the session's end, unless the human drops one first (`telemetry.sh defects drop <n>`).

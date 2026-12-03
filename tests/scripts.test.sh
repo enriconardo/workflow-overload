@@ -964,8 +964,10 @@ test_every_skill_allows_the_scripts_its_phases_run() {
     allowed="$(sed -n '2,/^---$/p' "$skill" | grep '^allowed-tools:' || true)"
     files=("$skill")
     compgen -G "$dir/phases/*.md" >/dev/null && files+=("$dir"/phases/*.md)
-    # A skill that reads the shared phases runs their scripts too.
-    grep -q 'shared/' "$skill" && files+=("$plugin"/shared/*.md)
+    # A skill that runs the shared phases runs their scripts too; one that
+    # only cites a shared rule does not.
+    # shellcheck disable=SC2016 # the backticks are the skill's text
+    grep -q 'written `shared/`' "$skill" && files+=("$plugin"/shared/*.md)
     while read -r name; do
       # integrate.sh asks the human each time, on purpose; close.md runs
       # suite.sh in a build only.

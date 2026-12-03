@@ -63,7 +63,7 @@ As `shared/close.md` step 3 says, on this task's planning: the plan's checkpoint
 
 ## 4. Summary and checkpoint — phase `p/checkpoint`
 
-One message to the human, the task's only checkpoint: the goal and the final state; the requirements, by area; the items in order, each with its tier, what it brings and what it closes; the cross-cutting decisions and the documents that land with the plan, and a decision left without a record because `rules` holds no folder of them; the acceptance steps; the reviewer's objections still open and those you rejected, each with its title and reason; the unknowns and the risks; then, as `shared/close.md` step 4 says, the backlog candidates, the lessons the critic kept, and the defects of the workflow. Then stop and wait.
+One message to the human, the task's only checkpoint: the goal and the final state; the requirements, by area; the items in order, each with its tier, what it brings and what it closes; the cross-cutting decisions and the documents that land with the plan, and a decision left without a record because `rules` holds no folder of them; the acceptance steps; the reviewer's objections still open and those you rejected, each with its title and reason; the unknowns and the risks; then, as `shared/close.md` step 4 says, the backlog candidates, the lessons the critic kept, the workarounds that changed the result, and the reports to the maintainer. Then stop and wait.
 
 The human approves the plan and picks the lessons and backlog items to keep, or sends the plan back for corrections (to 1, then 2), or the request back to the brainstorming. Log their words.
 

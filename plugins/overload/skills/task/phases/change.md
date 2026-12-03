@@ -44,7 +44,7 @@ As `shared/close.md` step 3 says, only with lesson candidates: the drop's checkp
 
 ### 3. Summary and checkpoint — phase `d/checkpoint`
 
-One message to the human: the document and the reason; on a plan, the items already built, which stay, and the specs dropped with it; the decision records marked, and how; then, as `shared/close.md` step 4 says, the backlog candidates, the lessons the critic kept, and the defects of the workflow. Then stop and wait. The human approves the drop, or changes it (back to 1), or keeps the decision: then the task ends without a merge, and on their go you switch to main and delete its branch. Log their words.
+One message to the human: the document and the reason; on a plan, the items already built, which stay, and the specs dropped with it; the decision records marked, and how; then, as `shared/close.md` step 4 says, the backlog candidates, the lessons the critic kept, the workarounds that changed the result, and the reports to the maintainer. Then stop and wait. The human approves the drop, or changes it (back to 1), or keeps the decision: then the task ends without a merge, and on their go, with telemetry on, you run `bash <scripts>/telemetry.sh event abandoned` on the branch, then switch to main and delete it. Log their words.
 
 ### 4. Commit the drop
 

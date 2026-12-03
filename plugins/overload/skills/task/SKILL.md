@@ -3,7 +3,7 @@ name: task
 description: Starts or resumes a Workflow Overload development task, up to an approved spec for a large one or a plan for one too large for a spec, the items of that plan, and the revision or drop of a plan or spec on main. Runs only when the user types /overload:task.
 disable-model-invocation: true
 argument-hint: "[request, with the paths of its inputs] | <plan> [<item> | <the change>] | <spec> <why drop it>"
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh task), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/journal.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/branch.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/sync.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/restart.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan.sh:*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh task), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/rules.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/journal.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/branch.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/commit.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/sync.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/restart.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan.sh:*), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/telemetry.sh:*)
 ---
 
 # Workflow Overload

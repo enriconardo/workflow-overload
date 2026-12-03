@@ -27,7 +27,7 @@ If the prompt or the file carries anything else (a summary of the discussion, an
 - **Covered**: a check, rule or decision record that already holds it, with its file and line.
 - **Wider than its evidence**, or **in conflict** with a rule or a decision record.
 - **Its place**: a check before text, the most specific file, the root rule file only for what every task needs.
-- **The project's**: a defect of the workflow itself (its scripts, phases or agents) is not a project lesson: `drop`, and name it as a workflow defect for the human.
+- **The project's**: a defect of the workflow itself (its scripts, phases or agents) is not a project lesson: `drop`, and name it as a workflow defect, which the main agent reports to the plugin's maintainer.
 - For a retirement: the rule really proved useless or superseded, by the evidence.
 
 Not yours: the wording.
