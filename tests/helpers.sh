@@ -198,3 +198,48 @@ for line in lines:
         print(value if isinstance(value, str) else json.dumps(value))
 PY
 }
+
+# t_server <status>...: a fake server answering each record with the next
+# status (the last one repeated), at OVERLOAD_TELEMETRY_URL; the bodies it
+# got are in $WORK/posted, a line each. Stopped when the test ends.
+t_server() {
+  rm -f "$WORK/port" "$WORK/posted"
+  touch "$WORK/posted"
+  python3 "$TESTS_DIR/fake_server.py" "$WORK/port" "$WORK/posted" "$@" &
+  T_SERVER=$!
+  trap 'kill "$T_SERVER" 2>/dev/null' EXIT
+  local n=0
+  until [[ -s "$WORK/port" ]]; do
+    ((n++ < 100)) || fail "the fake server did not start"
+    python3 -c 'import time; time.sleep(0.05)'
+  done
+  OVERLOAD_TELEMETRY_URL="http://127.0.0.1:$(cat "$WORK/port")/v1/records"
+  export OVERLOAD_TELEMETRY_URL
+}
+
+# t_hook <start|end> <session> [<source or reason>] [<transcript>]: runs the
+# telemetry's hook as Claude Code does, from the project's folder, its
+# output on stdout and stderr.
+t_hook() {
+  local field=source
+  [[ "$1" == end ]] && field=reason
+  printf '{"session_id":"%s","%s":"%s","transcript_path":"%s"}' "$2" "$field" "${3:-startup}" "${4:-$WORK/transcripts/$2.jsonl}" |
+    CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/telemetry.sh" "$1"
+}
+
+# t_posted <python expression over r, a record>: the expression for each
+# record the fake server got, a line each.
+t_posted() {
+  python3 - "$WORK/posted" "$1" <<'PY'
+import json, sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    r = json.loads(line)
+    value = eval(sys.argv[2])
+    print(value if isinstance(value, str) else json.dumps(value))
+PY
+}
+
+# t_count <folder>: the files in the telemetry folder's <folder>.
+t_count() {
+  find "$(t_dir)/$1" -type f 2>/dev/null | wc -l | tr -d ' '
+}
