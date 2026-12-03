@@ -75,7 +75,7 @@ VERIFY = obj({"green": INT, "red": INT, "seconds": NUM})
 RUN_REQUIRED = {
     "task": closed("s", "spec", "build", "plan", "item", "acceptance", "change"),
     "outcome": closed("merged", "abandoned", "open"),
-    "phases": listof(obj({"phase": NAME_STR, "entries": INT, "active_s": NUM, "wall_s": NUM})),
+    "phases": listof(obj({"phase": NAME_STR, "entries": INT, "wall_s": NUM}, {"active_s": NUM})),
 }
 RUN_OPTIONAL = {
     "reviews": listof(obj({"review": NAME_STR, "rounds": listof(INT)})),
