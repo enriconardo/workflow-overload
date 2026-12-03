@@ -6,6 +6,11 @@ fails loudly: telemetry changes no script's result.
     telemetry.py queue <dir> <session> <reason>   SessionEnd: the session to pending/
     telemetry.py spawn <dir>                      starts `work`, detached
     telemetry.py work <dir>                       makes the records and sends them
+    telemetry.py defect <dir> <scope> <file> <phase> <fork> <background> <session>
+                                                  holds a defect report, or refuses it
+    telemetry.py defects <dir> <scope> [send | drop <n>]
+                                                  the reports held: a task's, or with
+                                                  an empty scope those of no open task
 
 <dir> is the clone's telemetry folder, under git's common dir. The hook's
 input comes in HOOK_INPUT. OVERLOAD_TELEMETRY_URL replaces the endpoint;
@@ -16,6 +21,13 @@ A session's events are split into windows: each from a command's start, or
 from the start of a resumed or forked session inside a task, to the next
 window or the session's end. A window belongs to the task its events name;
 one with no task is dropped. Each task of a session gives one run record.
+
+A defect report waits in held/<scope>/ for the human, with the session that
+wrote it in `_session`, never sent. The worker that ends that session adds
+the transcript's Claude Code version and model, and drops `_session`; a
+report whose session is still running is never sent. A report of no open
+task (one met after the task's checkpoint, or outside a task) leaves once
+its session ended.
 """
 
 import json
@@ -276,6 +288,12 @@ def run_fields(events, spans, session_start):
         fields["refusals"] = [{"script": s, "line": n, "count": c} for (s, n), c in refusals.items()]
     if named("guard_deny"):
         fields["guard_denies"] = len(named("guard_deny"))
+    if named("escalation"):
+        fields["escalations"] = len(named("escalation"))
+    for name in ("lessons", "backlog"):
+        if named(name):
+            fields[name] = {k: sum(count(e.get(k)) for e in named(name))
+                            for k in ("proposed", "kept_by_critic", "kept_by_human")}
     merged = named("merged")
     if merged:
         fields["size"] = {k: count(merged[-1].get(k)) for k in ("chunks", "files", "added", "removed")}
@@ -379,9 +397,19 @@ def make(folder, session, info, install, now):
             time.sleep(0.5)
             waited += 0.5
     version = plugin_version()
+    facts = transcript_facts(transcript) if transcript else {}
     if not os.path.exists(os.path.join(folder, "blocked", version)):
         for record in records(read_events(events_file), session, info.get("ended"), install, transcript):
             write_json(os.path.join(folder, "outbox", "%d-%s.json" % (now, record["record_id"])), record)
+    for path in held_reports(folder) + files(os.path.join(folder, "outbox")):
+        try:
+            report = read_json(path)
+        except (OSError, ValueError):
+            continue
+        if isinstance(report, dict) and report.get("_session") == session:
+            report.update(facts)
+            del report["_session"]
+            write_json(path, report)
     for path in (events_file, os.path.join(work_dir, session + ".json")):
         try:
             os.remove(path)
@@ -425,6 +453,12 @@ def send(folder, now):
         except (OSError, ValueError):
             remove(sending)
             continue
+        if "_session" in record:
+            if session_live(folder, record["_session"]):
+                os.rename(sending, path)
+                continue
+            del record["_session"]
+            write_json(sending, record)
         version = str(record.get("plugin_version"))
         if os.path.exists(os.path.join(folder, "blocked", version)):
             remove(sending)
@@ -455,6 +489,253 @@ def remove(path):
         os.remove(path)
     except OSError:
         pass
+
+
+# --- the defect reports -------------------------------------------------------
+
+PLUGIN = os.path.dirname(HERE)
+PLUGIN_FOLDERS = ("skills", "agents", "shared", "scripts", "hooks")
+CATEGORIES = ("ambiguous rule", "missing rule", "wrong script", "agent against its rule", "other")
+HEADER = ("phase", "agent", "plugin_file", "category", "changed_result")
+SECTIONS = ("rule", "what", "workaround")
+CAPS = {"phase": 100, "agent": 100, "plugin_file": 200, "rule": 600, "what": 400, "workaround": 200}
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+URL = re.compile(r"\b[a-zA-Z][\w+.-]*://|\bwww\.", re.IGNORECASE)
+OUTSIDE = re.compile(r"(^|[\s(\[{\"'`=:,])(/[\w.~-]+/|~[\w/]|[A-Za-z]:[\\/])")
+FUNCTION = re.compile(r"[A-Za-z_][\w.]*\(\)")
+WORD = re.compile(r"[\w.<>/-]+")
+EXTENSION = re.compile(r"\.[A-Za-z]\w{0,9}$")
+TERMS = "<file>, <function>, <route>, <test>"
+
+
+class Refusal(Exception):
+    pass
+
+
+def held_reports(folder, scopes=None):
+    """The held reports, of the scopes given or of all, oldest first."""
+    held = os.path.join(folder, "held")
+    if scopes is None:
+        try:
+            scopes = sorted(os.listdir(held))
+        except OSError:
+            scopes = []
+    paths = [p for scope in scopes for p in files(os.path.join(held, scope)) if p.endswith(".json")]
+    return sorted(paths, key=os.path.basename)
+
+
+def open_tasks(folder):
+    """The task_id of every open task of the clone."""
+    ids = set()
+    for top, _, names in os.walk(os.path.join(folder, "tasks")):
+        for name in names:
+            try:
+                with open(os.path.join(top, name), encoding="utf-8") as f:
+                    ids.add(f.readline().strip())
+            except OSError:
+                pass
+    return ids
+
+
+def orphan_scopes(folder):
+    try:
+        scopes = os.listdir(os.path.join(folder, "held"))
+    except OSError:
+        return []
+    owned = open_tasks(folder)
+    return sorted(scope for scope in scopes if scope not in owned)
+
+
+def session_live(folder, session):
+    """A session not yet ended, or ended and not yet made into records."""
+    return any(os.path.exists(os.path.join(folder, sub, name)) for sub, name in (
+        ("events", session + ".jsonl"), ("pending", session + ".json"),
+        ("working", session + ".json"), ("working", session + ".events.jsonl")))
+
+
+def made_at(path):
+    made = re.match(r"^(\d+)-", os.path.basename(path))
+    return int(made.group(1)) if made else 0
+
+
+def release(folder, now):
+    """A held report past 30 days is deleted unsent; one of no open task
+    leaves once its session ended."""
+    for path in held_reports(folder):
+        if now - made_at(path) > KEEP:
+            remove(path)
+    for path in held_reports(folder, orphan_scopes(folder)):
+        try:
+            session = read_json(path).get("_session")
+        except (OSError, ValueError, AttributeError):
+            remove(path)
+            continue
+        if not (isinstance(session, str) and session_live(folder, session)):
+            claim(path, os.path.join(folder, "outbox", os.path.basename(path)))
+
+
+def plugin_files():
+    out = set()
+    for folder in PLUGIN_FOLDERS:
+        for top, _, names in os.walk(os.path.join(PLUGIN, folder)):
+            for name in names:
+                if not name.endswith(".pyc"):
+                    out.add(os.path.relpath(os.path.join(top, name), PLUGIN).replace(os.sep, "/"))
+    return out
+
+
+def parse_report(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        raise Refusal("no file %s, or not text" % path)
+    fields, sections, section = {}, {}, None
+    for line in text.splitlines():
+        heading = re.match(r"^##\s+(\S+)\s*$", line)
+        if heading:
+            section = heading.group(1)
+            if section not in SECTIONS:
+                raise Refusal("unknown section '%s': the sections are %s" % (section, ", ".join(SECTIONS)))
+            sections[section] = []
+        elif section:
+            sections[section].append(line)
+        elif line.strip():
+            pair = re.match(r"^(\w+):\s*(.*?)\s*$", line)
+            if not pair or pair.group(1) not in HEADER:
+                raise Refusal("unknown field '%s': the fields are %s, then the sections ## %s"
+                              % (line.split(":")[0].strip(), ", ".join(HEADER), ", ## ".join(SECTIONS)))
+            fields[pair.group(1)] = pair.group(2)
+    for name, lines in sections.items():
+        fields[name] = "\n".join(lines).strip()
+    return {k: v for k, v in fields.items() if v != ""}
+
+
+def bare(text):
+    """A passage as matched: no backticks, no bold, any run of space one."""
+    return re.sub(r"\s+", " ", text.replace("`", "").replace("**", "")).strip()
+
+
+def outside_names(text, known):
+    """The names in the form of a file, a path or a function that are
+    neither the plugin's nor a placeholder, in the order they come."""
+    names = [(m.start(), m.group(0)) for m in FUNCTION.finditer(text)]
+    basenames = {name.rsplit("/", 1)[-1] for name in known}
+    for match in WORD.finditer(text):
+        word = match.group(0).rstrip(".")
+        if "(" in text[match.end():match.end() + 1] or word.startswith("<"):
+            continue
+        if "/" in word:
+            if not (word.count("/") >= 2 or word.endswith("/") or EXTENSION.search(word)):
+                continue
+            if word.rstrip("/") in known or any(k.startswith(word.rstrip("/") + "/") for k in known):
+                continue
+        elif not EXTENSION.search(word) or all(len(part) <= 1 for part in word.split(".")):
+            continue
+        elif word in basenames:
+            continue
+        names.append((match.start(), word))
+    return [name for _, name in sorted(names)]
+
+
+def check_report(fields, phase):
+    if phase:
+        fields["phase"] = phase
+    known = plugin_files()
+    for key in ("phase", "plugin_file", "category", "changed_result", "what", "workaround"):
+        if key not in fields:
+            raise Refusal("'%s' is missing%s" % (key, ": outside a task, name the command's step (setup, brainstorm)"
+                                                  if key == "phase" else ""))
+    if "rule" not in fields and fields["category"] != "missing rule":
+        raise Refusal("'rule' is missing: quote the passage that failed, or file it as a missing rule")
+    for key, cap in CAPS.items():
+        if len(fields.get(key, "")) > cap:
+            raise Refusal("'%s' is over %d characters" % (key, cap))
+    if fields["category"] not in CATEGORIES:
+        raise Refusal("'category' is one of: %s" % ", ".join(CATEGORIES))
+    if fields["changed_result"] not in ("true", "false"):
+        raise Refusal("'changed_result' is true or false")
+    plugin_file = fields["plugin_file"].strip("`")
+    if plugin_file not in known:
+        raise Refusal("'plugin_file' is not a file of the plugin: %s; name it by its whole path in the plugin, "
+                      "as skills/task/phases/change.md" % plugin_file)
+    fields["plugin_file"] = plugin_file
+    if "rule" in fields:
+        with open(os.path.join(PLUGIN, plugin_file), encoding="utf-8", errors="replace") as f:
+            if bare(fields["rule"]) not in bare(f.read()):
+                raise Refusal("'rule' is not a passage of %s: quote it as the file writes it" % plugin_file)
+    for key in ("what", "workaround"):
+        text = fields[key]
+        if EMAIL.search(text):
+            raise Refusal("'%s' names an email address" % key)
+        if URL.search(text):
+            raise Refusal("'%s' names a URL" % key)
+        if OUTSIDE.search(text):
+            raise Refusal("'%s' names a path outside the plugin" % key)
+        names = outside_names(text, known)
+        if names:
+            raise Refusal("'%s' names %s: write the project's names in the plugin's terms (%s), and the plugin's "
+                          "files by their whole path" % (key, ", ".join(names), TERMS))
+    fields["changed_result"] = fields["changed_result"] == "true"
+    return fields
+
+
+def defect(folder, scope, path, phase, fork, background, session):
+    fields = check_report(parse_report(path), phase)
+    with open(os.path.join(folder, "install_id"), encoding="utf-8") as f:
+        install = f.read().strip()
+    keys = os.environ.get("CONFIG_KEYS_SET") or ""
+    record = {
+        "schema": 1,
+        "kind": "defect",
+        "record_id": str(uuid.uuid4()),
+        "install_id": install,
+        "task_id": scope if re.match(r"^[0-9a-f-]{36}$", scope) else str(uuid.uuid4()),
+        "plugin_version": plugin_version(),
+        "os": platform.system() or "unknown",
+        "fork_mode": "off" if fork == "off" else "on",
+        "background_tasks": "off" if background == "off" else "on",
+        "config_keys": [k for k in keys.split(",") if k],
+    }
+    record.update(fields)
+    record["_session"] = session
+    at = time.time()
+    name = "%d-%09d-%s.json" % (int(at), int((at % 1) * 1e9), record["record_id"])
+    write_json(os.path.join(folder, "held", scope, name), record)
+    print("held: report %d, shown to the human before it leaves" % len(held_reports(folder, [scope])))
+
+
+def shown(n, report):
+    lines = ["%d. %s" % (n, report.get("plugin_file"))]
+    for key in ("phase", "agent", "category", "changed_result", "rule", "what", "workaround"):
+        if key in report:
+            value = report[key]
+            value = json.dumps(value) if isinstance(value, bool) else str(value)
+            lines.append("   %s: %s" % (key, value.replace("\n", "\n" + " " * (len(key) + 5))))
+    return "\n".join(lines)
+
+
+def defects(folder, scope, args):
+    paths = held_reports(folder, [scope] if scope else orphan_scopes(folder))
+    if not args:
+        if not paths:
+            print("reports to the maintainer: none")
+            return
+        print("reports to the maintainer: %d" % len(paths))
+        for n, path in enumerate(paths, 1):
+            print(shown(n, read_json(path)))
+    elif args == ["send"]:
+        for path in paths:
+            claim(path, os.path.join(folder, "outbox", os.path.basename(path)))
+        print("queued: %s, sent at the session's end" % (
+            "1 report" if len(paths) == 1 else "%d reports" % len(paths)) if paths else "queued: no report")
+    elif len(args) == 2 and args[0] == "drop":
+        if not re.match(r"^[1-9]\d*$", args[1]) or int(args[1]) > len(paths):
+            raise Refusal("no report %s: the list holds %d" % (args[1], len(paths)))
+        remove(paths[int(args[1]) - 1])
+        print("dropped: report %s" % args[1])
+    else:
+        raise Refusal("usage: telemetry.sh defects [send | drop <n>]")
 
 
 # --- the worker ---------------------------------------------------------------
@@ -518,10 +799,21 @@ def work(folder):
             make(folder, session, info, install, now)
         else:
             remove(mine)
+    release(folder, now)
     send(folder, now)
 
 
 def main(argv):
+    try:
+        if argv[:1] == ["defect"] and len(argv) == 8:
+            defect(*argv[1:])
+            return 0
+        if argv[:1] == ["defects"] and len(argv) >= 3:
+            defects(argv[1], argv[2], argv[3:])
+            return 0
+    except Refusal as refusal:
+        print("overload: %s" % refusal, file=sys.stderr)
+        return 1
     try:
         if argv[:1] == ["queue"] and len(argv) == 4:
             queue(argv[1], argv[2], argv[3])
