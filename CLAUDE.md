@@ -15,7 +15,7 @@ plugins/overload/                 what an install copies
   skills/setup/SKILL.md           /overload:setup, writes .workflow/config
   shared/                         the rules and phases every task command shares
   agents/                         the agents, all internal to the skills
-  hooks/hooks.json                hooks, silent without a journal
+  hooks/hooks.json                hooks, silent without a journal, but the telemetry's, silent with it off
   scripts/                        bash for the steps, python3 for parsing
 tests/                            tests of the scripts, outside the install
 server/                           the telemetry API, outside the install: schema, store, HTTP, deploy
@@ -25,7 +25,7 @@ docs/                             design and probes
 
 ## Rules of the plugin
 
-- **The workflow starts only with `/overload:task` or `/overload:build`.** Every skill has `disable-model-invocation: true` (without it the model could load one on its own); only `task` opens a task from a request, `build` only from a spec approved on main or a plan whose items are all ticked, and `setup` opens none; never an agent whose description invites delegation, never a hook that acts on a branch without `.workflow/journal.md`.
+- **The workflow starts only with `/overload:task` or `/overload:build`.** Every skill has `disable-model-invocation: true` (without it the model could load one on its own); only `task` opens a task from a request, `build` only from a spec approved on main or a plan whose items are all ticked, and `setup` opens none; never an agent whose description invites delegation, never a hook that acts on a branch without `.workflow/journal.md`, but the telemetry's, which act only with `telemetry` on, and only on the plugin's telemetry folder.
 - **A script finds its files from `BASH_SOURCE`**: the model's Bash has no `CLAUDE_PLUGIN_ROOT`. Only the skill's text gets `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SKILL_DIR}` substituted.
 - **Scripts need only bash, git and python3** (3.8+, standard library): no `jq`, no Node, no package to install. A script's output is short enough that the model never pipes it.
 - **The server needs only python3** (standard library: `http.server`, `sqlite3`), in a `python:3-slim` image; `server/schema.py` validates every record the plugin sends, and accepts for good every release's records in `server/fixtures/<version>/`.
