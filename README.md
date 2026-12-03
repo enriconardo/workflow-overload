@@ -16,7 +16,7 @@ It is a plugin with three commands: `/overload:setup` configures a project once,
 - **The main agent holds the intent and stays light.** Exploring, probing, implementing an L chunk and reviewing go to agents, which return only their result. On a plainly small change it reads the files it changes itself, since it would read them anyway.
 - **Mechanical checks are scripts.** Verify is green or red, a commit takes only the tree verify just checked, and a test-first suite must fail for the right reason before any code is written.
 - **The human decides where it matters**: the tier, the result, the lessons and backlog items to keep, and every loop that does not converge in three rounds.
-- **The workflow starts only with `/overload:task` or `/overload:build`.** The model cannot invoke the skills, the agents declare themselves internal, and the hooks stay silent on a branch without a task.
+- **The workflow starts only with `/overload:task` or `/overload:build`.** The model cannot invoke the skills, the agents declare themselves internal, and the hooks stay silent on a branch without a task, but the telemetry's, which act only with `telemetry` on.
 - **The project keeps its own conventions.** Its commands, branch names and commit messages live in its config and rule files; the plugin owns only when a check runs and the process around it.
 
 ## Quick start
@@ -342,7 +342,7 @@ plugins/overload/                 what an install copies
   skills/setup/SKILL.md           /overload:setup, writes .workflow/config
   shared/                         the rules and phases every task command shares
   agents/                         the agents, all internal to the skills
-  hooks/hooks.json                hooks, silent without a journal
+  hooks/hooks.json                hooks, silent without a journal, but the telemetry's, silent with it off
   scripts/                        bash for the steps, python3 for parsing
 tests/                            tests of the scripts, outside the install
 docs/                             design and probes
@@ -350,7 +350,7 @@ docs/                             design and probes
 
 ### Rules of the plugin
 
-- **Only the human starts the workflow.** Every skill has `disable-model-invocation`, only `/overload:task` opens a task from a request and `/overload:build` only from a spec approved on main or a plan whose items are all ticked, no agent's description invites delegation, no hook that acts on a branch without `.workflow/journal.md`.
+- **Only the human starts the workflow.** Every skill has `disable-model-invocation`, only `/overload:task` opens a task from a request and `/overload:build` only from a spec approved on main or a plan whose items are all ticked, no agent's description invites delegation, no hook that acts on a branch without `.workflow/journal.md`, but the telemetry's, which act only with `telemetry` on, and only on the plugin's telemetry folder.
 - **Scripts need only bash, git and python3** (3.8+, standard library), and find their files from `BASH_SOURCE`, since the model's Bash has no `CLAUDE_PLUGIN_ROOT`.
 - **A new config key** goes in `lib.sh`'s `CONFIG_KEYS` with its default in `config_default`, in the key list of `agents/setup-explorer.md`, and in this README's *Configuration*; a test refuses a phase or an agent that names a key `lib.sh` does not know.
 - **Phases and agents are instructions to a model**: imperative, short, one place per rule.

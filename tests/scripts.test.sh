@@ -1155,9 +1155,9 @@ test_telemetry_records_a_red_verify_and_its_integrate_run() {
 test_telemetry_keeps_a_task_s_id_through_a_restart() {
   t_on
   open_task
-  id="$(cat "$(t_dir)/tasks/docs/readme/describe-project")"
+  id="$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")"
   bash "$SCRIPTS/restart.sh" "the default name is public behavior" >/dev/null
-  expect_eq "$(cat "$(t_dir)/tasks/docs/readme/describe-project")" "$id"
+  expect_eq "$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")" "$id"
   expect_eq "$(t_field task_open tier)" $'S\nL'
   expect_eq "$(t_field task_open phase)" $'s/implement\nl/spec'
   expect_eq "$(t_field task_open from)" $'null\nrestart'
@@ -1201,7 +1201,7 @@ test_telemetry_records_a_guard_deny_in_the_hook_s_session() {
   out="$(printf '{"session_id":"session-2","tool_input":{"command":"git commit -m x"}}' |
     CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh")"
   [[ "$out" == *'"deny"'* && "$out" != *$'\n'* ]] || fail "the hook's output: $out"
-  expect_eq "$(t_field guard_deny task_id session-2)" "$(cat "$(t_dir)/tasks/docs/readme/describe-project")"
+  expect_eq "$(t_field guard_deny task_id session-2)" "$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")"
 }
 
 test_telemetry_shares_one_install_id_across_worktrees() {
@@ -1258,4 +1258,269 @@ test_telemetry_never_changes_a_script_s_result() {
   mkdir -p "$WORK/none"
   cd "$WORK/none" || fail "no folder outside git"
   expect_eq "$(OVERLOAD_TELEMETRY=true bash "$SCRIPTS/status.sh" task 2>&1)" "$(bash "$SCRIPTS/status.sh" task 2>&1)" "outside a git work tree"
+}
+
+test_telemetry_events_name_the_task_s_kind() {
+  t_on
+  open_task
+  bash "$SCRIPTS/journal.sh" set phase s/implement
+  bash "$SCRIPTS/restart.sh" "the default name is public behavior" >/dev/null
+  bash "$SCRIPTS/journal.sh" set phase l/spec-review
+  expect_eq "$(t_field phase task)" $'s\nspec\nspec'
+  expect_eq "$(t_field task_open task)" $'s\nspec'
+}
+
+test_telemetry_a_build_s_events_name_it() {
+  t_on
+  open_build_task
+  expect_eq "$(t_field task_open task)" build
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  expect_eq "$(t_field command phase)" l/chunk-1/test "the command records the journal's phase"
+}
+
+test_telemetry_hooks_do_nothing_with_telemetry_off() {
+  t_server 202
+  expect_eq "$(t_hook start session-1 2>&1)" ""
+  expect_eq "$(t_hook end session-1 other 2>&1)" ""
+  [[ ! -e "$(t_dir)" ]] || fail "recorded with telemetry off: $(ls -R "$(t_dir)")"
+  t_on
+  expect_eq "$(OVERLOAD_TELEMETRY=false t_hook start session-1 2>&1)" ""
+  [[ ! -e "$(t_dir)" ]] || fail "OVERLOAD_TELEMETRY=false did not turn it off"
+  mkdir -p "$WORK/none"
+  expect_eq "$(printf '{"session_id":"s"}' | CLAUDE_PROJECT_DIR="$WORK/none" bash "$SCRIPTS/telemetry.sh" start 2>&1)" "" "outside git"
+  expect_eq "$(printf '{"session_id":"s"}' | CLAUDE_PROJECT_DIR="$WORK/none" bash "$SCRIPTS/telemetry.sh" end 2>&1)" "" "outside git"
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0 "a call left"
+}
+
+test_telemetry_start_records_the_session_and_prints_nothing() {
+  t_on
+  open_task
+  out="$(CLAUDE_CODE_FORK_SUBAGENT=0 t_hook start session-2 resume 2>&1)"
+  expect_eq "$out" ""
+  expect_eq "$(t_field session_start source session-2)" resume
+  expect_eq "$(t_field session_start phase session-2)" s/implement
+  expect_eq "$(t_field session_start fork_mode session-2)" off
+  expect_eq "$(t_field session_start background_tasks session-2)" on
+  expect_eq "$(t_field session_start config_keys session-2)" check,main,telemetry,version
+  expect_eq "$(t_field session_start task_id session-2)" "$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")"
+}
+
+# A task run to its merge in session-1, with its transcript.
+t_task_session() {
+  mkdir -p "$WORK/transcripts"
+  printf '{"type":"assistant","version":"2.1.334","message":{"model":"claude-opus-5-5","id":"m1"}}\n' >"$WORK/transcripts/session-1.jsonl"
+  t_hook start session-1 >/dev/null
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  open_task
+  bash "$SCRIPTS/journal.sh" log "spec review round 1 on 0123456789ab: 2 blocking"
+  touch red
+  bash "$SCRIPTS/verify.sh" >/dev/null || true
+  rm red
+  verified_commit "more"
+  bash "$SCRIPTS/journal.sh" set phase close/checkpoint
+  bash "$SCRIPTS/journal.sh" set phase close/integrate
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+}
+
+test_telemetry_end_sends_the_task_s_run_record() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  expect_eq "$(t_hook end session-1 prompt_input_exit 2>&1)" ""
+  expect_eq "$(t_posted 'r["task"], r["outcome"], r["kind"]')" '["s", "merged", "run"]'
+  expect_eq "$(t_posted '[p["phase"] for p in r["phases"]]')" '["s/implement", "close/check", "close/checkpoint", "close/integrate"]'
+  expect_eq "$(t_posted 'r["checkpoints"]')" '{"go": 1, "changes": 0, "back_to": []}'
+  expect_eq "$(t_posted 'r["verify"]["green"], r["verify"]["red"]')" '[1, 1]'
+  expect_eq "$(t_posted 'r["reviews"]')" '[{"review": "spec", "rounds": [2]}]'
+  expect_eq "$(t_posted 'r["size"]["files"]')" 1
+  expect_eq "$(t_posted 'r["claude_code_version"], r["model"]')" '["2.1.334", "claude-opus-5-5"]'
+  expect_eq "$(t_posted 'r["install_id"]')" "$(cat "$(t_dir)/install_id")"
+  # The server's own check takes every record the plugin made.
+  python3 - "$WORK/posted" "$TESTS_DIR/../server" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+import schema
+for line in open(sys.argv[1], encoding="utf-8"):
+    schema.validate(json.loads(line))
+PY
+  expect_eq "$(t_count sent)" 1
+  for sub in events pending working outbox sending rejected; do
+    expect_eq "$(t_count "$sub")" 0 "$sub"
+  done
+}
+
+test_telemetry_end_returns_at_once_and_the_worker_sends() {
+  t_on
+  t_server 202
+  t_task_session
+  python3 -c 'import sys; f = open(sys.argv[1], "a"); [f.write("{\"type\":\"user\",\"pad\":\"%s\"}\n" % ("x" * 1000)) for _ in range(30000)]' "$WORK/transcripts/session-1.jsonl"
+  start="$(python3 -c 'import time; print(time.time())')"
+  out="$(t_hook end session-1 other 2>&1)"
+  took="$(python3 -c "import time; print(time.time() - $start < 1.5)")"
+  expect_eq "$out" ""
+  expect_eq "$took" True "SessionEnd over its 1.5 s budget"
+  local n=0
+  until [[ "$(t_count sent)" == 1 ]]; do
+    ((n++ < 200)) || fail "the detached worker sent nothing: $(ls -R "$(t_dir)")"
+    python3 -c 'import time; time.sleep(0.05)'
+  done
+}
+
+test_telemetry_a_clear_makes_one_record_per_session() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  t_hook end session-1 clear >/dev/null
+  t_hook start session-2 clear >/dev/null
+  t_hook start session-3 startup >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 1
+}
+
+test_telemetry_a_session_without_a_command_sends_nothing() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_hook start session-1 >/dev/null
+  open_task
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0 "no window: the work was not the command's"
+  expect_eq "$(t_count events)" 0 "its events kept"
+}
+
+test_telemetry_a_resumed_session_opens_a_window() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  open_task
+  t_hook start session-1 resume >/dev/null
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_posted 'r["resumed"], r["outcome"]')" '[{"resumed": true, "phase": "s/implement"}, "open"]'
+  expect_eq "$(t_posted '[(p["phase"], p["entries"]) for p in r["phases"]]')" '[["s/implement", 0]]'
+}
+
+test_telemetry_takes_a_crashed_session() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  touch -d '7 hours ago' "$(t_dir)/events/session-1.jsonl"
+  t_hook start session-2 startup >/dev/null
+  t_hook end session-2 other >/dev/null
+  expect_eq "$(t_posted 'r["task"]')" s "session-1, ended by no SessionEnd"
+  expect_eq "$(t_posted 'r["claude_code_version"]')" 2.1.334 "its transcript beside session-2's"
+}
+
+test_telemetry_keeps_an_idle_session_s_events_until_six_hours() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  touch -d '5 hours ago' "$(t_dir)/events/session-1.jsonl"
+  t_hook end session-2 other >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0
+  expect_eq "$(t_count events)" 1
+}
+
+test_telemetry_keeps_a_record_the_server_could_not_take() {
+  t_on
+  export OVERLOAD_TELEMETRY_SYNC=1
+  local status
+  for status in 422 429 500; do
+    t_server "$status"
+    t_task_session >/dev/null 2>&1 || true
+    t_hook end session-1 other >/dev/null
+    expect_eq "$(t_count outbox)" 1 "$status keeps it"
+    expect_eq "$(t_count sent)$(t_count rejected)" 00 "$status"
+    kill "$T_SERVER"
+    rm -rf "$(t_dir)/outbox"
+  done
+  OVERLOAD_TELEMETRY_URL="http://127.0.0.1:9/v1/records" t_hook start session-9 >/dev/null
+  t_task_session >/dev/null 2>&1 || true
+  OVERLOAD_TELEMETRY_URL="http://127.0.0.1:9/v1/records" t_hook end session-1 other >/dev/null
+  expect_eq "$(t_count outbox)" 1 "no server keeps it"
+  t_server 202
+  t_hook start session-2 >/dev/null
+  expect_eq "$(t_count outbox)$(t_count sent)" 01 "the next session's worker sent it"
+}
+
+test_telemetry_rejects_a_record_the_server_refused() {
+  t_on
+  t_server 400
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_count rejected)$(t_count outbox)" 10
+  t_hook start session-2 >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 1 "never retried"
+  [[ "$(bash "$SCRIPTS/status.sh")" == *"1 record the server refused"* ]] || fail "$(bash "$SCRIPTS/status.sh")"
+}
+
+test_telemetry_a_blocked_version_stops_sending() {
+  t_on
+  export OVERLOAD_TELEMETRY_SYNC=1
+  version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$SCRIPTS/../.claude-plugin/plugin.json")"
+  mkdir -p "$(t_dir)/outbox"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-a.json"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-b.json"
+  printf '{"plugin_version":"0.0.1"}' >"$(t_dir)/outbox/$(date +%s)-c.json"
+  t_server 410 202
+  t_hook start session-1 >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 2 "the other version still goes"
+  expect_eq "$(t_count outbox)$(t_count sent)" 01
+  [[ -e "$(t_dir)/blocked/$version" ]] || fail "the version not blocked"
+  t_task_session
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 2 "a blocked version made a record"
+  expect_eq "$(t_count outbox)" 0
+}
+
+test_telemetry_sends_what_a_killed_worker_left() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  t_hook end session-1 other >/dev/null
+  mkdir -p "$(t_dir)/sending" "$(t_dir)/working"
+  mv "$(t_dir)/sent/"* "$(t_dir)/sending/"
+  touch -d '2 hours ago' "$(t_dir)/sending/"*
+  printf '{"t":"2026-12-03T10:00:00Z","event":"command","task_id":"","name":"task"}\n' >"$(t_dir)/working/session-5.events.jsonl"
+  printf '{"session":"session-5","transcript":"","reason":"other","ended":""}' >"$(t_dir)/working/session-5.json"
+  touch -d '2 hours ago' "$(t_dir)/working/session-5.json"
+  t_hook start session-2 >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 2 "the record left in sending/ went again"
+  expect_eq "$(t_posted 'r["record_id"]' | sort -u | wc -l | tr -d ' ')" 1 "one record_id, stored once"
+  expect_eq "$(t_count working)$(t_count sending)" 00
+}
+
+test_telemetry_drops_old_files() {
+  t_on
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_server 202
+  mkdir -p "$(t_dir)/outbox" "$(t_dir)/sent" "$(t_dir)/rejected"
+  printf '{}' >"$(t_dir)/outbox/$(( $(date +%s) - 31 * 86400 ))-old.json"
+  printf '{}' >"$(t_dir)/sent/a.json"
+  printf '{}' >"$(t_dir)/rejected/b.json"
+  printf '{}' >"$(t_dir)/sent/c.json"
+  touch -d '31 days ago' "$(t_dir)/sent/a.json" "$(t_dir)/rejected/b.json"
+  t_hook start session-1 >/dev/null
+  expect_eq "$(t_count outbox)$(t_count sent)$(t_count rejected)" 010
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0 "a record past 30 days sent"
+}
+
+test_telemetry_guard_records_the_effort_when_it_changes() {
+  t_on
+  open_task
+  local effort
+  for effort in high high max high; do
+    printf '{"session_id":"session-2","effort":"%s","tool_input":{"command":"ls"}}' "$effort" |
+      CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh" >/dev/null
+  done
+  expect_eq "$(t_field effort level session-2)" $'high\nmax\nhigh'
+  out="$(printf '{"session_id":"session-3","tool_input":{"command":"ls"}}' | CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh")"
+  expect_eq "$out" ""
+  [[ ! -e "$(t_dir)/events/session-3.jsonl" ]] || fail "an event with no effort"
 }

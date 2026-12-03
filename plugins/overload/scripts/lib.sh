@@ -287,6 +287,7 @@ telemetry_write() {
   [[ -s "$dir/install_id" ]] || telemetry_uuid >"$dir/install_id"
   [[ -z "$branch" ]] || task="$(telemetry_task_id "$dir" "$branch")"
   line="{\"t\":\"$(now)\",\"event\":$(telemetry_json "$1"),\"task_id\":$(telemetry_json "$task")"
+  [[ -z "$task" ]] || line+=",\"task\":$(telemetry_json "$(sed -n 2p "$dir/tasks/$branch")")"
   shift
   for pair in "$@"; do
     key="${pair%%=*}" value="${pair#*=}"
@@ -311,14 +312,42 @@ telemetry_uuid() {
 }
 
 # telemetry_task_id <dir> <branch>: the task's random id, made by its first
-# event, kept until its merge.
+# event, kept until its merge; the file's second line is the task's kind, as
+# the journal says it at each event, for the events after the merge and
+# the sessions that resume the task.
 telemetry_task_id() {
-  local file="$1/tasks/$2"
+  local file="$1/tasks/$2" id kind
   if [[ ! -s "$file" ]]; then
     mkdir -p "$(dirname -- "$file")"
     telemetry_uuid >"$file"
   fi
-  cat -- "$file"
+  id="$(head -n 1 -- "$file")"
+  if [[ -f "$JOURNAL_FILE" ]]; then
+    kind="$(telemetry_task_kind)"
+    [[ "$(sed -n 2p -- "$file")" == "$kind" ]] || printf '%s\n%s\n' "$id" "$kind" >"$file"
+  fi
+  printf '%s\n' "$id"
+}
+
+# The kind of the journal's task, as a run record names it.
+telemetry_task_kind() {
+  local tier
+  tier="$(journal_get tier)"
+  if [[ "$tier" == A ]]; then
+    echo acceptance
+  elif [[ "$tier" == D || ("$tier" == P && -n "$(journal_get change)") ]]; then
+    echo change
+  elif [[ "$tier" == P ]]; then
+    echo plan
+  elif [[ -n "$(journal_get item)" ]]; then
+    echo item
+  elif [[ "$(journal_get command)" == build ]]; then
+    echo build
+  elif [[ "$tier" == S ]]; then
+    echo s
+  else
+    echo spec
+  fi
 }
 
 # telemetry_task_end <branch>: the task ended; its id goes.

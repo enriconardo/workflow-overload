@@ -72,7 +72,7 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$root" || exit 0
 case "${1:-}" in
-  task | build | setup) telemetry_event command name="$1" ;;
+  task | build | setup) telemetry_event command name="$1" phase="$(journal_get phase)" ;;
 esac
 
 echo "- scripts: $OVERLOAD_SCRIPTS"

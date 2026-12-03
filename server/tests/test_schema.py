@@ -29,6 +29,12 @@ class Accepts(unittest.TestCase):
         record["tokens_error"] = "transcript_missing"
         schema.validate(record)
 
+    def test_a_phase_without_its_active_seconds(self):
+        # They come from the transcript, which may be unreadable, as tokens.
+        record = records.run()
+        del record["phases"][0]["active_s"]
+        schema.validate(record)
+
     def test_a_missing_rule_without_its_rule(self):
         schema.validate(records.without(records.defect(category="missing rule"), "rule"))
 
