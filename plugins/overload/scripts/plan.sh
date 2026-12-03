@@ -24,6 +24,10 @@ usage() {
 }
 
 case "${1:-}" in
+  check | item | merge) telemetry_event plan action="$1" ;;
+esac
+
+case "${1:-}" in
   check)
     (($# == 2)) || usage
     python3 "$OVERLOAD_SCRIPTS/spec.py" check "$2"

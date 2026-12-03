@@ -84,6 +84,7 @@ if ((to_plan)); then
   [[ -z "$item" ]] || journal set change "$plan"
   journal log "tier P: $reason"
   rm -f "$(item_records_dir)/$branch"
+  telemetry_event task_open tier=P phase=p/plan command=task from=restart
   if [[ -n "$item" ]]; then
     echo "On '$branch', tier P, phase p/plan: a revision of $plan that splits item $item; the branch no longer works the item."
   else
@@ -146,6 +147,7 @@ journal log "restarted from $(git rev-parse --short HEAD) of $main, without the 
 
 rm -f "$(verified_file)" "$(integrated_file)"
 bash "$OVERLOAD_SCRIPTS/suite.sh" clear
+telemetry_event task_open tier=L phase=l/spec command=task from=restart
 
 echo "On '$branch' again, from $main at $(git rev-parse --short HEAD): tier L, phase l/spec; the journal is kept, without its open findings."
 [[ -z "$aborted" ]] || echo "The sync under way was aborted."

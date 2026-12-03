@@ -7,6 +7,11 @@ set -uo pipefail
 # that works it, or its acceptance once every item is ticked: open on a
 # branch, failed at some steps, or to run. Never fails, so that a skill
 # always loads.
+#
+#   status.sh [task|build|setup]
+#
+# A skill passes its command as it loads, which opens a window of the
+# telemetry, when it is on; the main agent's own runs pass none.
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -66,6 +71,9 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 0
 }
 cd "$root" || exit 0
+case "${1:-}" in
+  task | build | setup) telemetry_event command name="$1" ;;
+esac
 
 echo "- scripts: $OVERLOAD_SCRIPTS"
 echo "- branch: $(current_branch || echo '(detached)')"
@@ -133,6 +141,17 @@ else
       echo "- open plan: $(plan_lines "$plan")"
     done
   fi
+fi
+if [[ "$(cfg telemetry)" == true ]]; then
+  refused="$(telemetry_dir)/rejected"
+  count="$(find "$refused" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  if ((count)); then
+    echo "- telemetry: on, $count record$( ((count == 1)) || echo s) the server refused in $refused/"
+  else
+    echo "- telemetry: on"
+  fi
+else
+  echo "- telemetry: off"
 fi
 dirty="$(git status --porcelain | head -n 10)"
 if [[ -n "$dirty" ]]; then

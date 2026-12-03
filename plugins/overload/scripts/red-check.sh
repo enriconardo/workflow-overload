@@ -63,6 +63,7 @@ rm -rf -- "$(green_lists "$(current_branch)")"
 # No command to run any test: skipped before the suite is looked at.
 if [[ -z "$(cfg run_tests)" && -z "$(cfg run_integrate_tests)" ]]; then
   echo "red check skipped: the config has no 'run_tests', the command that runs given test files and prints JUnit XML."
+  telemetry_event red_check result=skipped
   red_done
 fi
 
@@ -294,6 +295,13 @@ fi
 if ((status != 0)); then
   printf -v outputs '%s, ' "${written[@]}"
   echo "The runners' output: ${outputs%, }."
+fi
+if ((status)); then
+  telemetry_event red_check result=invalid
+else
+  passing=0
+  [[ ! -s "$green" ]] || passing="$(grep -c . "$green" || true)"
+  telemetry_event red_check result=valid green="$passing"
 fi
 ((status)) || red_done
 exit "$status"

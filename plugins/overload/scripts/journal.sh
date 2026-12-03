@@ -8,7 +8,10 @@ set -euo pipefail
 #   journal.sh get <key>            a header value (phase, tier, ...)
 #   journal.sh set <key> <value>    sets a header value
 #   journal.sh inc <key>            adds 1 to a counter of the header
-#   journal.sh log <text>           appends a timestamped line to *Log*
+#   journal.sh log <text>           appends a timestamped line to *Log*; a
+#                                   review round's line, in a form of
+#                                   shared/review-rounds.md, is recorded by
+#                                   the telemetry too
 #   journal.sh keep <name> <file>   copies a file a later session reads (the
 #                                   explorer's map) to the branch's folder
 #                                   in the state folder, which outlives the
@@ -63,6 +66,7 @@ case "${1:-}" in
   set)
     (($# == 3)) || usage
     set_value "$2" "$3"
+    [[ "$2" != phase ]] || telemetry_event phase name="$3"
     ;;
   inc)
     (($# == 2)) || usage
@@ -76,6 +80,11 @@ case "${1:-}" in
     shift
     grep -q '^## Log' "$JOURNAL_FILE" || printf '\n## Log\n\n' >>"$JOURNAL_FILE"
     printf -- '- %s %s\n' "$(now)" "$*" >>"$JOURNAL_FILE"
+    if [[ "$*" =~ ^(spec|plan|correction|final)\ review\ round\ ([0-9]+)\ on\ [0-9a-f]+:\ ([0-9]+)\ blocking ]]; then
+      telemetry_event review review="${BASH_REMATCH[1]}" round="${BASH_REMATCH[2]}" count="${BASH_REMATCH[3]}"
+    elif [[ "$*" =~ ^step\ review\ chunk\ ([0-9]+)\ round\ ([0-9]+)\ on\ [0-9a-f]+:\ ([0-9]+)\ findings ]]; then
+      telemetry_event review review=step chunk="${BASH_REMATCH[1]}" round="${BASH_REMATCH[2]}" count="${BASH_REMATCH[3]}"
+    fi
     ;;
   keep)
     (($# == 3)) || usage
