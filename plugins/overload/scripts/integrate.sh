@@ -262,6 +262,16 @@ if [[ -n "$change" ]]; then
   done < <(git diff --name-only --no-renames "refs/heads/$main" HEAD -- .workflow/plans/ .workflow/specs/)
 fi
 
+# The task's size, for the telemetry, read before the merge drops the journal.
+size=()
+if telemetry_on; then
+  chunks=0
+  [[ -z "$spec" ]] || chunks="$(spec_chunks 2>/dev/null | awk -F'\t' '$2 == "done"' | grep -c . || true)"
+  read -r files added removed < <(git diff --numstat --no-renames "$(journal_get base)" HEAD -- . ":(exclude)$JOURNAL_FILE" 2>/dev/null |
+    awk '{ files++; if ($1 != "-") added += $1; if ($2 != "-") removed += $2 } END { print files + 0, added + 0, removed + 0 }') || true
+  size=(chunks="${chunks:-0}" files="${files:-0}" added="${added:-0}" removed="${removed:-0}")
+fi
+
 # The journal is tracked on the branch: a local edit to it would block the
 # switch, and the merge drops the file anyway.
 git checkout --quiet -- "$JOURNAL_FILE" 2>/dev/null || true
@@ -297,4 +307,6 @@ done
 rm -f "$verified" "$integrated"
 rm -rf "$(state_dir)/kept/$branch" "$(green_lists "$branch")"
 rm -f "$(item_records_dir)/$branch"
+telemetry_event --branch "$branch" merged ${size[@]+"${size[@]}"}
+telemetry_task_end "$branch"
 git log -1 --format="integrated '$branch' into '$main' as %h %s"

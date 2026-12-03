@@ -86,6 +86,7 @@ backlog              = .workflow/backlog.md
 tests_glob           = **/__tests__/**
 integrate_tests_glob = e2e/**/*.e2e.ts
 red_types            = AssertionError, NotImplemented, expect.*
+telemetry            = false                                     # true: counts of the plugin's own runs go to its maintainer
 ```
 
 | Key | Default | What it holds |
@@ -102,10 +103,11 @@ red_types            = AssertionError, NotImplemented, expect.*
 | `tests_glob` | the usual test file names of JavaScript, TypeScript, Python and Go | which files are tests: the suite records them, and `commit.sh` protects them |
 | `integrate_tests_glob` | empty: none | which test files `check` leaves out, those `check_integrate` runs: the suite records and protects them too, and `run_integrate_tests` runs them |
 | `red_types` | `AssertionError, NotImplemented` | the failure types the runners report for an assertion and for a stub |
+| `telemetry` | `false` | `true` or `false`: whether the plugin records counts of its own runs (phases, time, review rounds) for its maintainer; never the project's code, text or names. A plugin before 0.7.0 refuses a config that sets it: a team moves to 0.7.0 before anyone does |
 
 A value never holds ` #`, which starts a comment. A key the version does not know is refused, and so is a config without `check`: a misspelt key would otherwise leave `check` empty, and every commit would pass unchecked. A config of another version is refused with what to change; there is no migration.
 
-Any key can be overridden for one session by `OVERLOAD_<KEY>`, even to empty: a session that cannot reach the project's container sets `OVERLOAD_CHECK` and `OVERLOAD_RUN_TESTS`.
+Any key can be overridden for one session by `OVERLOAD_<KEY>`, even to empty: a session that cannot reach the project's container sets `OVERLOAD_CHECK` and `OVERLOAD_RUN_TESTS`. `OVERLOAD_TELEMETRY=false` turns the telemetry off in your own shell when the config turns it on; the variables `OVERLOAD_TELEMETRY_*` are the telemetry's own, and no key starts with `telemetry_`.
 
 ### `check`
 

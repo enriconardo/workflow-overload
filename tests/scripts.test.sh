@@ -1070,3 +1070,192 @@ test_status_lists_on_main_the_specs_approved_and_not_built() {
   open_task
   [[ "$(bash "$SCRIPTS/status.sh")" != *"specs to build"* ]] || fail "listed on a task's branch"
 }
+
+# Telemetry: events in git's common dir, only with `telemetry = true` and a
+# session; never a change to a script's result.
+
+test_telemetry_takes_true_or_false() {
+  set_config telemetry yes
+  expect_fail "'telemetry' is true or false, not 'yes'" bash "$SCRIPTS/verify.sh"
+  set_config telemetry ''
+  expect_fail "'telemetry' is true or false, not ''" bash "$SCRIPTS/verify.sh"
+  set_config telemetry false
+  bash "$SCRIPTS/verify.sh" >/dev/null
+}
+
+test_no_config_key_is_reserved_for_the_telemetry() {
+  source_lib
+  local key
+  for key in $CONFIG_KEYS; do
+    [[ "$key" != telemetry_* ]] || fail "OVERLOAD_TELEMETRY_* belongs to the telemetry, not to config_get: $key"
+  done
+}
+
+test_telemetry_off_records_nothing() {
+  export CLAUDE_CODE_SESSION_ID=session-1
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  open_task
+  bash "$SCRIPTS/journal.sh" log "spec review round 1 on 0123456789ab: 0 blocking"
+  verified_commit "more"
+  expect_fail "a task starts from main" bash "$SCRIPTS/branch.sh" S docs/other "$(intent)"
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  [[ ! -e "$(git rev-parse --git-common-dir)/overload/telemetry" ]] || fail "recorded with telemetry off: $(ls -R "$(t_dir)")"
+  set_config telemetry true
+  OVERLOAD_TELEMETRY=false bash "$SCRIPTS/status.sh" task >/dev/null
+  [[ ! -e "$(git rev-parse --git-common-dir)/overload/telemetry" ]] || fail "OVERLOAD_TELEMETRY=false did not turn it off"
+  unset CLAUDE_CODE_SESSION_ID
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  [[ ! -e "$(git rev-parse --git-common-dir)/overload/telemetry" ]] || fail "recorded with no session"
+}
+
+test_telemetry_records_a_task_s_events_under_its_task_id() {
+  t_on
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  bash "$SCRIPTS/status.sh" >/dev/null
+  bash "$SCRIPTS/status.sh" other >/dev/null
+  open_task
+  bash "$SCRIPTS/plan.sh" check .workflow/plans/none.md >/dev/null 2>&1 || true
+  verified_commit "more"
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  expect_eq "$(t_field command name)" task "the command's run alone opens a window"
+  expect_eq "$(t_field command task_id)" "" "on main, before the task"
+  expect_eq "$(t_field task_open tier)" S
+  expect_eq "$(t_field task_open phase)" s/implement
+  expect_eq "$(t_field task_open command)" task
+  expect_eq "$(t_field plan action)" check
+  expect_eq "$(t_field phase name)" close/check "the commit moved it"
+  expect_eq "$(t_field verify result)" green
+  expect_eq "$(t_field verify integrate)" false
+  [[ "$(t_field verify seconds)" =~ ^[0-9]+$ ]] || fail "seconds: $(t_field verify seconds)"
+  expect_eq "$(t_field commit phase)" s/implement
+  expect_eq "$(t_field merged chunks)" 0
+  expect_eq "$(t_field merged files)" 1 "the journal left out"
+  expect_eq "$(t_field merged added)" 1
+  expect_eq "$(t_field merged removed)" 0
+  id="$(t_field task_open task_id)"
+  [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || fail "task_id: $id"
+  for event in plan phase verify commit merged; do
+    expect_eq "$(t_field "$event" task_id)" "$id" "$event"
+  done
+  [[ "$(cat "$(t_dir)/install_id")" =~ ^[0-9a-f-]{36}$ ]] || fail "install_id: $(cat "$(t_dir)/install_id")"
+  [[ ! -e "$(t_dir)/tasks/docs/readme/describe-project" ]] || fail "the task's id outlives its merge"
+}
+
+test_telemetry_records_a_red_verify_and_its_integrate_run() {
+  t_on
+  open_task
+  touch red
+  bash "$SCRIPTS/verify.sh" >/dev/null || true
+  rm red
+  bash "$SCRIPTS/verify.sh" --integrate >/dev/null
+  expect_eq "$(t_field verify result)" $'red\ngreen'
+  expect_eq "$(t_field verify integrate)" $'false\ntrue'
+}
+
+test_telemetry_keeps_a_task_s_id_through_a_restart() {
+  t_on
+  open_task
+  id="$(cat "$(t_dir)/tasks/docs/readme/describe-project")"
+  bash "$SCRIPTS/restart.sh" "the default name is public behavior" >/dev/null
+  expect_eq "$(cat "$(t_dir)/tasks/docs/readme/describe-project")" "$id"
+  expect_eq "$(t_field task_open tier)" $'S\nL'
+  expect_eq "$(t_field task_open phase)" $'s/implement\nl/spec'
+  expect_eq "$(t_field task_open from)" $'null\nrestart'
+  expect_eq "$(t_field task_open task_id)" "$id"$'\n'"$id"
+}
+
+test_telemetry_reads_every_review_log_form() {
+  t_on
+  open_task
+  local form line n=0
+  # The *Logged as* column of shared/review-rounds.md's table.
+  # shellcheck disable=SC2016 # backticks to match, not to expand
+  while IFS= read -r form; do
+    line="${form//<n>/2}"
+    line="${line//<tree>/0123456789abcdef}"
+    line="${line//<sha>/0123456789abcdef}"
+    line="${line//<k>/3}"
+    line="${line//<c>/4}"
+    bash "$SCRIPTS/journal.sh" log "$line"
+    n=$((n + 1))
+  done < <(grep -E '^\| [a-z]' "$SCRIPTS/../shared/review-rounds.md" | awk -F'|' '{ print $4 }' | grep -oE '`[^`]+`' | tr -d '`')
+  ((n >= 5)) || fail "too few forms found, the pattern is stale: $n"
+  bash "$SCRIPTS/journal.sh" log "checkpoint: go"
+  expect_eq "$(t_field review review)" $'spec\nplan\ncorrection\nstep\nfinal'
+  expect_eq "$(t_field review round | sort -u)" 2
+  expect_eq "$(t_field review count | sort -u)" 3
+  expect_eq "$(t_field review chunk)" $'null\nnull\nnull\n4\nnull'
+}
+
+test_telemetry_records_a_refusal_without_its_message() {
+  t_on
+  expect_fail "the tier is" bash "$SCRIPTS/branch.sh" M docs/other "$(intent)"
+  expect_eq "$(t_field refusal script)" branch.sh
+  [[ "$(t_field refusal at)" =~ ^branch\.sh:[0-9]+$ ]] || fail "at: $(t_field refusal at)"
+  ! grep -q tier "$(t_dir)/events/session-1.jsonl" || fail "the message recorded: $(cat "$(t_dir)/events/session-1.jsonl")"
+}
+
+test_telemetry_records_a_guard_deny_in_the_hook_s_session() {
+  t_on
+  open_task
+  out="$(printf '{"session_id":"session-2","tool_input":{"command":"git commit -m x"}}' |
+    CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh")"
+  [[ "$out" == *'"deny"'* && "$out" != *$'\n'* ]] || fail "the hook's output: $out"
+  expect_eq "$(t_field guard_deny task_id session-2)" "$(cat "$(t_dir)/tasks/docs/readme/describe-project")"
+}
+
+test_telemetry_shares_one_install_id_across_worktrees() {
+  t_on
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  id="$(cat "$(t_dir)/install_id")"
+  git worktree add -q --detach "$WORK/wt" main
+  (cd "$WORK/wt" && bash "$SCRIPTS/status.sh" build >/dev/null)
+  expect_eq "$(cat "$(t_dir)/install_id")" "$id"
+  expect_eq "$(t_field command name)" $'task\nbuild'
+  [[ ! -e "$(cd "$WORK/wt" && git rev-parse --absolute-git-dir)/overload/telemetry" ]] || fail "a folder per worktree"
+}
+
+test_status_says_whether_telemetry_is_on() {
+  [[ "$(bash "$SCRIPTS/status.sh")" == *"- telemetry: off"* ]] || fail "$(bash "$SCRIPTS/status.sh")"
+  t_on
+  out="$(bash "$SCRIPTS/status.sh")"
+  [[ "$out" == *"- telemetry: on"* && "$out" != *"refused"* ]] || fail "$out"
+  mkdir -p "$(t_dir)/rejected"
+  touch "$(t_dir)/rejected/a.json" "$(t_dir)/rejected/b.json"
+  out="$(bash "$SCRIPTS/status.sh")"
+  [[ "$out" == *"- telemetry: on, 2 records the server refused in $(t_dir)/rejected/"* ]] || fail "$out"
+}
+
+# scripts_run: the output and exit of scripts that change nothing, each run
+# with its stderr, the lines that report the telemetry left out.
+scripts_run() {
+  local -a runs=(
+    "bash $SCRIPTS/status.sh task"
+    "bash $SCRIPTS/journal.sh log x"
+    "bash $SCRIPTS/branch.sh M docs/other $(intent)"
+    "bash $SCRIPTS/plan.sh check .workflow/plans/none.md"
+    "bash $SCRIPTS/verify.sh"
+  )
+  local run
+  for run in "${runs[@]}"; do
+    echo "== $run"
+    $run 2>&1 | grep -v telemetry | sed -E 's/in [0-9]+s/in Ns/'
+    echo "exit ${PIPESTATUS[0]}"
+  done
+}
+
+test_telemetry_never_changes_a_script_s_result() {
+  t_on
+  off="$(OVERLOAD_TELEMETRY=false scripts_run)"
+  [[ ! -e "$(t_dir)" ]] || fail "recorded with OVERLOAD_TELEMETRY=false"
+  expect_eq "$(scripts_run)" "$off" "on"
+  [[ -s "$(t_dir)/events/session-1.jsonl" ]] || fail "nothing recorded"
+  rm -rf "$(t_dir)"
+  touch "$(t_dir)"
+  expect_eq "$(scripts_run)" "$off" "the folder not writable"
+  rm -f "$(t_dir)"
+  expect_eq "$(CLAUDE_CODE_SESSION_ID='' scripts_run)" "$off" "no session"
+  mkdir -p "$WORK/none"
+  cd "$WORK/none" || fail "no folder outside git"
+  expect_eq "$(OVERLOAD_TELEMETRY=true bash "$SCRIPTS/status.sh" task 2>&1)" "$(bash "$SCRIPTS/status.sh" task 2>&1)" "outside a git work tree"
+}

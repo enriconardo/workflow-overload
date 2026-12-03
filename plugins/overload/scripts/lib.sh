@@ -14,10 +14,13 @@ REFERENCE_DIR=".workflow/reference"
 CONFIG_VERSION=1
 # Every key of this version. `check` has no default: a config without it is
 # refused, and a project with no checks writes `check =`, empty, on purpose.
-CONFIG_KEYS="version check check_integrate run_tests run_integrate_tests main integrate rules backlog tests_glob integrate_tests_glob red_types"
+CONFIG_KEYS="version check check_integrate run_tests run_integrate_tests main integrate rules backlog tests_glob integrate_tests_glob red_types telemetry"
 
+# The refusal, recorded with where it was made, never its message, which can
+# hold a branch or a path.
 die() {
   echo "overload: $*" >&2
+  telemetry_event refusal script="$(basename -- "$0")" at="$(basename -- "${BASH_SOURCE[1]:-$0}"):${BASH_LINENO[0]}"
   exit 1
 }
 
@@ -37,6 +40,7 @@ config_default() {
     rules) echo CLAUDE.md ;;
     tests_glob) echo '**/__tests__/**, **/*.test.*, **/*.spec.*, **/test_*.py, **/*_test.py, **/*_test.go' ;;
     red_types) echo 'AssertionError, NotImplemented' ;;
+    telemetry) echo false ;;
     *) echo '' ;;
   esac
 }
@@ -95,6 +99,7 @@ config_problems_found() {
   while IFS=$'\t' read -r k v; do
     [[ "$k" == version ]] && version="$v"
     [[ "$k" == check ]] && has_check=1
+    [[ "$k" != telemetry || "$v" == true || "$v" == false ]] || echo "'telemetry' is true or false, not '$v'."
     keys+=("$k")
   done < <(config_entries)
   if [[ "$version" != "$CONFIG_VERSION" ]]; then
@@ -232,6 +237,95 @@ is_verified() {
 
 now() {
   date -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+# Telemetry: with `telemetry = true`, the scripts record events, which a
+# worker turns into the records sent to the plugin's maintainer. With it
+# off, nothing is written, not even locally. Its state is in git's common
+# dir, not in state_dir: every worktree of a clone shares it, so that a
+# clone has one install_id and the events of a worktree outlive it. The
+# variables OVERLOAD_TELEMETRY_* are the telemetry's own: no config key
+# starts with `telemetry_`.
+
+# Succeeds when the scripts record: the key on and a session to record in,
+# from CLAUDE_CODE_SESSION_ID, which Claude Code sets in the model's Bash.
+telemetry_on() {
+  [[ "${CLAUDE_CODE_SESSION_ID:-}" =~ ^[A-Za-z0-9-]+$ ]] || return 1
+  [[ "$(cfg telemetry 2>/dev/null)" == true ]]
+}
+
+# The clone's telemetry folder, an absolute path.
+telemetry_dir() {
+  local common
+  common="$(git rev-parse --git-common-dir 2>/dev/null)" || return 1
+  common="$(cd "$common" && pwd)" || return 1
+  printf '%s/overload/telemetry\n' "$common"
+}
+
+# telemetry_event [--branch <branch>] <name> [<key>=<value>...]: appends the
+# event to the session's file, with its UTC time and the task_id of the
+# branch's task (of <branch>, once a merge left it), empty outside a task. A
+# value of digits, or true or false, is written as such, any other as a
+# string. Never fails, never prints, never exits: telemetry changes no
+# script's result.
+telemetry_event() {
+  telemetry_on 2>/dev/null || return 0
+  (telemetry_write "$@") >/dev/null 2>&1 || true
+}
+
+telemetry_write() {
+  local dir branch="" task="" line pair key value
+  if [[ "$1" == --branch ]]; then
+    branch="$2"
+    shift 2
+  elif [[ -f "$JOURNAL_FILE" ]]; then
+    branch="$(current_branch)"
+    [[ "$branch" != "$(cfg main)" ]] || branch=""
+  fi
+  dir="$(telemetry_dir)"
+  mkdir -p "$dir/events"
+  [[ -s "$dir/install_id" ]] || telemetry_uuid >"$dir/install_id"
+  [[ -z "$branch" ]] || task="$(telemetry_task_id "$dir" "$branch")"
+  line="{\"t\":\"$(now)\",\"event\":$(telemetry_json "$1"),\"task_id\":$(telemetry_json "$task")"
+  shift
+  for pair in "$@"; do
+    key="${pair%%=*}" value="${pair#*=}"
+    if [[ "$value" =~ ^(0|[1-9][0-9]{0,15}|true|false)$ ]]; then
+      line+=",$(telemetry_json "$key"):$value"
+    else
+      line+=",$(telemetry_json "$key"):$(telemetry_json "$value")"
+    fi
+  done
+  printf '%s}\n' "$line" >>"$dir/events/$CLAUDE_CODE_SESSION_ID.jsonl"
+}
+
+# A JSON string: the plugin's names and numbers, control characters dropped.
+telemetry_json() {
+  local text="${1//[$'\001'-$'\037']/}"
+  text="${text//\\/\\\\}"
+  printf '"%s"' "${text//\"/\\\"}"
+}
+
+telemetry_uuid() {
+  python3 -c 'import uuid; print(uuid.uuid4())'
+}
+
+# telemetry_task_id <dir> <branch>: the task's random id, made by its first
+# event, kept until its merge.
+telemetry_task_id() {
+  local file="$1/tasks/$2"
+  if [[ ! -s "$file" ]]; then
+    mkdir -p "$(dirname -- "$file")"
+    telemetry_uuid >"$file"
+  fi
+  cat -- "$file"
+}
+
+# telemetry_task_end <branch>: the task ended; its id goes.
+telemetry_task_end() {
+  local dir
+  dir="$(telemetry_dir 2>/dev/null)" || return 0
+  rm -f -- "$dir/tasks/$1" 2>/dev/null || true
 }
 
 # journal_get <key>: a `key: value` line of the journal's header.

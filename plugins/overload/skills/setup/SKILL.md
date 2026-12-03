@@ -3,7 +3,7 @@ name: setup
 description: Configures a project for Workflow Overload by writing its .workflow/config. Runs only when the user types /overload:setup.
 disable-model-invocation: true
 argument-hint: "[guidance]"
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*)
+allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh setup), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/verify.sh:*)
 ---
 
 # Workflow Overload: setup
@@ -14,7 +14,7 @@ The user typed `/overload:setup $ARGUMENTS`: any text is their guidance for the 
 
 State of this project, read by a script as this skill loaded:
 
-!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh`
+!`bash ${CLAUDE_PLUGIN_ROOT}/scripts/status.sh setup`
 
 - Scripts: `${CLAUDE_PLUGIN_ROOT}/scripts/`, written `<scripts>` below. Run them from the project's root exactly as `bash ${CLAUDE_PLUGIN_ROOT}/scripts/<name> <arguments>`, unquoted and alone in the command.
 - Talk to the human in their language; the config, the rule files and the commits follow the project's own conventions.
@@ -29,7 +29,7 @@ Run the `overload:setup-explorer` agent with the human's guidance, if any, and t
 
 ## 2. Settle
 
-Show the human the proposal as it came. They answer the questions, counter-propose, accept or refuse each value and each text. Apply their answers yourself, reading a file at most to check one; never run the explorer again. Ask again only what their answers leave open.
+Show the human the proposal as it came. They answer the questions, counter-propose, accept or refuse each value and each text. `telemetry` is theirs alone: ask it as the proposal does, and write `true` only on their explicit yes. Apply their answers yourself, reading a file at most to check one; never run the explorer again. Ask again only what their answers leave open.
 
 ## 3. Write and verify
 

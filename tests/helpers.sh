@@ -11,7 +11,7 @@ setup_repo() {
   git config --global user.name Test
   git config --global init.defaultBranch main
   # Keep the variables of a cloud session out of the tests.
-  unset OVERLOAD_CHECK OVERLOAD_RUN_TESTS
+  unset OVERLOAD_CHECK OVERLOAD_RUN_TESTS OVERLOAD_TELEMETRY CLAUDE_CODE_SESSION_ID
   REPO="$WORK/repo"
   mkdir -p "$REPO" && cd "$REPO" || exit 1
   git init -q
@@ -167,4 +167,34 @@ tick() {
     sed -i.bak "s/^- \[ \] $n\./- [x] $n./" .workflow/specs/s.md
   done
   rm -f .workflow/specs/s.md.bak
+}
+
+# Telemetry: t_on commits `telemetry = true` on main and names the session;
+# t_dir is the clone's telemetry folder; t_field <event> <key> [<session>]
+# prints the key's value in each event of that name, a line each (`null`
+# when the event lacks it), and fails on a line that is not JSON.
+t_on() {
+  set_config telemetry true
+  git add -A && git commit -qm "chore(repo): telemetry on"
+  export CLAUDE_CODE_SESSION_ID=session-1
+}
+
+t_dir() {
+  printf '%s/overload/telemetry\n' "$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+}
+
+t_field() {
+  python3 - "$(t_dir)/events/${3:-session-1}.jsonl" "$1" "$2" <<'PY'
+import json, sys
+path, event, key = sys.argv[1:]
+try:
+    lines = open(path, encoding="utf-8").read().splitlines()
+except FileNotFoundError:
+    lines = []
+for line in lines:
+    record = json.loads(line)
+    if record["event"] == event:
+        value = record.get(key)
+        print(value if isinstance(value, str) else json.dumps(value))
+PY
 }

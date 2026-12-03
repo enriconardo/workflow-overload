@@ -214,6 +214,7 @@ if ((status == 0)) && [[ -z "$changed" ]]; then
       "$(git rev-parse -q --verify "refs/heads/$(cfg main)" || echo none)" >"$(integrated_file)"
   fi
   ((task)) && bash "$OVERLOAD_SCRIPTS/journal.sh" set verify_red_streak 0
+  telemetry_event verify result=green integrate="$( ((integrate)) && echo true || echo false)" seconds="$seconds"
   if ((${#ran[@]})); then
     printf -v what '%s, ' "${ran[@]}"
     echo "verify: green in ${seconds}s (${what%, })${notes}; tree ${tree:0:12} recorded (full output: $output)."
@@ -225,6 +226,7 @@ if ((status == 0)) && [[ -z "$changed" ]]; then
 fi
 
 rm -f "$(verified_file)"
+telemetry_event verify result=red integrate="$( ((integrate)) && echo true || echo false)" seconds="$seconds"
 if ((status != 0)); then
   tail -n "$lines" "$output"
   echo

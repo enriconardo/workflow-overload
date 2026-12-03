@@ -184,6 +184,7 @@ if [[ "$committed" != "$verified_tree" ]]; then
 $changed"
 fi
 git log -1 --format='committed %h %s'
+telemetry_event commit phase="$phase"
 if [[ -n "$next" ]]; then
   echo "phase: $next"
 elif [[ -n "$stays" ]]; then

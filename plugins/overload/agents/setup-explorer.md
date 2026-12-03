@@ -36,6 +36,7 @@ A row for each, in this order. A key's default is the one `config_default` gives
 - `tests_glob`: the files that are tests, as globs, comma-separated: the default when it matches the project's tests and no other file, else globs from the runner's config.
 - `integrate_tests_glob`: the test files `check` leaves out and `check_integrate` runs (end-to-end, integration), as globs from their runner's config (Playwright's `testDir` and `testMatch`), naming test files only, never their helpers (`e2e/**/*.e2e.ts`). A file both globs match runs as outside `check`. Empty when `check_integrate` is, or runs no test files of its own.
 - `red_types`: not yours: the setup measures it with throwaway tests once the config is written. Its row says so.
+- `telemetry`: always a question, proposed `false`, never `true`: whether the plugin sends its maintainer counts of its own runs (phases, time, tokens, review rounds) and its defect reports, never the project's code, text or names. It is the human's consent, which no file of the project gives. `true` breaks the config for anyone on a plugin before 0.7.0, which refuses the key.
 
 Both test globs use only `*`, `**`, `?` and `[…]`, the syntax of git's `:(glob)` pathspecs: no braces, no extglob (`@(spec|test)`), which a runner's config may use and git does not read. Check each with `git ls-files -- ':(glob)<glob>'`: one that matches no file is no value.
 
