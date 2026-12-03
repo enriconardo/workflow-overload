@@ -1,0 +1,17 @@
+# The API alone: nginx on the host proxies to it on 127.0.0.1:8790.
+# OVERLOAD_ADMIN_TOKEN comes from server/.env, never committed.
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      OVERLOAD_ADMIN_TOKEN: ${OVERLOAD_ADMIN_TOKEN:?set it in server/.env}
+    ports:
+      - "127.0.0.1:8790:8080"
+    volumes:
+      - data:/data
+    logging:
+      driver: local
+
+volumes:
+  data:
