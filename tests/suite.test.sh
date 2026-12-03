@@ -732,3 +732,23 @@ test_a_skipped_red_check_moves_to_the_implementation() {
   out="$(bash "$SCRIPTS/red-check.sh")"
   [[ "$out" == *"skipped"*"phase: l/chunk-1/implement"* ]] || fail "$out"
 }
+
+test_telemetry_records_the_red_check_s_outcome() {
+  t_on
+  fake_runner
+  open_l_task
+  write_test a.test.ts "case one assert" "case two pass"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  write_test b.test.ts load
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null || true
+  rm __tests__/b.test.ts
+  write_test a.test.ts "case one assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  set_config run_tests ''
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(t_field red_check result)" $'valid\ninvalid\nvalid\nskipped'
+  expect_eq "$(t_field red_check green)" $'1\nnull\n0\nnull'
+}
