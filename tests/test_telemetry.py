@@ -155,6 +155,27 @@ class Fields(unittest.TestCase):
         later = [event(30, "command", name="task"), event(31, "phase", A, name="s/implement")]
         self.assertNotEqual(make(later)[A]["record_id"], first, "a resumed session's next run")
 
+    def test_the_model_s_events_are_counted_and_summed(self):
+        made = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, phase="s/implement"),
+            event(2, "escalation", A),
+            event(3, "escalation", A),
+            event(4, "lessons", A, proposed=2, kept_by_critic=1, kept_by_human=1),
+            event(5, "lessons", A, proposed=1, kept_by_critic=1, kept_by_human=0),
+            event(6, "backlog", A, proposed=3, kept_by_critic=2, kept_by_human=2),
+            event(7, "defect", A),
+        ])
+        record = made[A]
+        self.assertEqual(record["escalations"], 2)
+        self.assertEqual(record["lessons"], {"proposed": 3, "kept_by_critic": 2, "kept_by_human": 1})
+        self.assertEqual(record["backlog"], {"proposed": 3, "kept_by_critic": 2, "kept_by_human": 2})
+
+    def test_no_model_event_leaves_their_fields_out(self):
+        record = make([event(0, "command", name="task"), event(1, "task_open", A, phase="s/implement")])[A]
+        for key in ("escalations", "lessons", "backlog"):
+            self.assertNotIn(key, record)
+
 
 if __name__ == "__main__":
     unittest.main()

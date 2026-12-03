@@ -1524,3 +1524,230 @@ test_telemetry_guard_records_the_effort_when_it_changes() {
   expect_eq "$out" ""
   [[ ! -e "$(t_dir)/events/session-3.jsonl" ]] || fail "an event with no effort"
 }
+
+# Defect reports: written by the main agent to a file, held for the human,
+# sent on their go or at the session's end.
+
+# t_report [<key>=<value>...]: a defect report in $WORK/defect.md, the
+# probe's first defect rewritten, with the fields given in place of its own;
+# an empty value leaves the field out.
+t_report() {
+  python3 - "$WORK/defect.md" "$@" <<'PY'
+import sys
+fields = {
+    "agent": "code-explorer",
+    "plugin_file": "agents/code-explorer.md",
+    "category": "agent against its rule",
+    "changed_result": "false",
+    "rule": "**The code to change**: the files and the symbols, with `file:line` as the rules say",
+    "what": "the map gives line ranges past the end of a file (416–440 in a 200-line `<file>`)",
+    "workaround": "the main agent read the files again and warned later agents",
+}
+for pair in sys.argv[2:]:
+    key, _, value = pair.partition("=")
+    fields[key] = value
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for key in ("phase", "agent", "plugin_file", "category", "changed_result"):
+        if fields.get(key):
+            f.write("%s: %s\n" % (key, fields[key]))
+    for key in ("rule", "what", "workaround"):
+        if fields.get(key):
+            f.write("\n## %s\n%s\n" % (key, fields[key]))
+PY
+  printf '%s\n' "$WORK/defect.md"
+}
+
+# t_held <python expression over r>: the expression for each held report, in
+# the order `defects` lists them.
+t_held() {
+  python3 - "$(t_dir)/held" "$1" <<'PY'
+import json, os, sys
+paths = sorted(os.path.join(d, n) for d, _, names in os.walk(sys.argv[1]) for n in names)
+for path in sorted(paths, key=os.path.basename):
+    r = json.load(open(path, encoding="utf-8"))
+    value = eval(sys.argv[2])
+    print(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))
+PY
+}
+
+test_telemetry_defects_do_nothing_with_telemetry_off() {
+  export CLAUDE_CODE_SESSION_ID=session-1
+  open_task
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defect "$(t_report)" 2>&1)" ""
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects 2>&1)" ""
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" event escalation 2>&1)" ""
+  [[ ! -e "$(t_dir)" ]] || fail "recorded with telemetry off: $(ls -R "$(t_dir)")"
+}
+
+test_telemetry_a_defect_waits_whole_for_the_human() {
+  t_on
+  open_task
+  t_report "what=it's the map's \"range\": \`git commit\` -m 'x' gave lines 416–440 of a 200-line \`<file>\`" >/dev/null
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defect "$WORK/defect.md")" "held: report 1, shown to the human before it leaves"
+  expect_eq "$(t_held 'r["what"]')" "it's the map's \"range\": \`git commit\` -m 'x' gave lines 416–440 of a 200-line \`<file>\`"
+  expect_eq "$(t_held 'r["rule"]')" "**The code to change**: the files and the symbols, with \`file:line\` as the rules say"
+  expect_eq "$(t_held '[r["kind"], r["phase"], r["agent"], r["category"], r["changed_result"]]')" '["defect", "s/implement", "code-explorer", "agent against its rule", false]'
+  expect_eq "$(t_held 'r["task_id"]')" "$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")"
+  expect_eq "$(t_held 'r["install_id"]')" "$(cat "$(t_dir)/install_id")"
+  expect_eq "$(t_held 'r["_session"]')" session-1
+  python3 - "$(find "$(t_dir)/held" -type f)" "$TESTS_DIR/../server" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+import schema
+record = json.load(open(sys.argv[1], encoding="utf-8"))
+record.pop("_session")
+schema.validate(record)
+PY
+  # The command passes the guard: the text is in the file, not on the line.
+  out="$(printf '{"session_id":"session-1","tool_input":{"command":"bash %s/telemetry.sh defect %s"}}' "$SCRIPTS" "$WORK/defect.md" |
+    CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh")"
+  expect_eq "$out" ""
+}
+
+# shellcheck disable=SC2016 # the reports' backticks are their text
+test_telemetry_a_defect_is_in_the_plugin_s_terms() {
+  t_on
+  open_task
+  local defect="$SCRIPTS/telemetry.sh"
+  # The 0.6.0 probe's defects, as written then: a name of the project
+  # refused; a word of the project in no file's form taken, the filter's limit.
+  expect_fail "'what' names refresh(), app.js" bash "$defect" defect "$(t_report 'what=the map gave `refresh()` at lines 416–440 of a 200-line `app.js`')"
+  bash "$defect" defect "$(t_report plugin_file=scripts/red-check.sh category='missing rule' rule= \
+    'what=existing PATCH tests failed with a 500 because the stub threw `NotImplemented` inside a route, and the check accepted them' \
+    'workaround=the main agent took the red as valid')" >/dev/null
+  # Both rewritten in the plugin's terms.
+  bash "$defect" defect "$(t_report)" >/dev/null
+  bash "$defect" defect "$(t_report plugin_file=scripts/red-check.sh category='missing rule' rule= \
+    'what=`scripts/red-check.sh`: a stub'"'"'s `NotImplemented` raised inside a `<route>` reaches existing tests as a 500, and the check takes it for a valid red' \
+    'workaround=none: the build went on with that test as its red')" >/dev/null
+  expect_eq "$(t_held 'r["category"]' | wc -l | tr -d ' ')" 3
+  expect_fail "'what' names phases/change.md" bash "$defect" defect "$(t_report 'what=`phases/change.md` says x')"
+  bash "$defect" defect "$(t_report 'what=`skills/task/phases/change.md` and `verify.sh` say x, e.g. 1.5 times')" >/dev/null
+  expect_fail "'workaround' names an email address" bash "$defect" defect "$(t_report 'workaround=asked someone@example.com')"
+  expect_fail "'what' names a URL" bash "$defect" defect "$(t_report 'what=see https://example.com/x')"
+  expect_fail "'what' names a path outside the plugin" bash "$defect" defect "$(t_report 'what=the file /home/x/y was empty')"
+  expect_fail "'what' names a path outside the plugin" bash "$defect" defect "$(t_report 'what=the file ~/notes was empty')"
+  expect_fail "'plugin_file' is not a file of the plugin: agents/none.md" bash "$defect" defect "$(t_report plugin_file=agents/none.md)"
+  expect_fail "'plugin_file' is not a file of the plugin: phases/change.md" bash "$defect" defect "$(t_report plugin_file=phases/change.md)"
+  expect_fail "'rule' is not a passage of agents/code-explorer.md" bash "$defect" defect "$(t_report 'rule=the map never lies')"
+  expect_fail "'rule' is missing" bash "$defect" defect "$(t_report rule=)"
+  expect_fail "'category' is one of" bash "$defect" defect "$(t_report category=bug)"
+  expect_fail "'changed_result' is true or false" bash "$defect" defect "$(t_report changed_result=maybe)"
+  expect_fail "'workaround' is missing" bash "$defect" defect "$(t_report workaround=)"
+  expect_fail "'what' is over 400 characters" bash "$defect" defect "$(t_report "what=$(printf 'x%.0s' {1..401})")"
+  { echo "owner: me" && cat "$(t_report)"; } >"$WORK/owner.md"
+  expect_fail "unknown field 'owner'" bash "$defect" defect "$WORK/owner.md"
+  expect_fail "no file" bash "$defect" defect "$WORK/none.md"
+  expect_eq "$(t_held 'r["category"]' | wc -l | tr -d ' ')" 4 "a refused report held"
+}
+
+test_telemetry_defects_are_shown_dropped_and_sent_on_the_go() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  mkdir -p "$WORK/transcripts"
+  printf '{"type":"assistant","version":"2.1.334","message":{"model":"claude-opus-5-5","id":"m1"}}\n' >"$WORK/transcripts/session-1.jsonl"
+  t_hook start session-1 >/dev/null
+  open_task
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects)" "reports to the maintainer: none"
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report)" >/dev/null
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=none' changed_result=true)")" "held: report 2, shown to the human before it leaves"
+  out="$(bash "$SCRIPTS/telemetry.sh" defects)"
+  [[ "$out" == "reports to the maintainer: 2"$'\n'"1. agents/code-explorer.md"* ]] || fail "$out"
+  [[ "$out" == *"   what: the map gives line ranges past the end of a file (416–440 in a 200-line \`<file>\`)"* ]] || fail "$out"
+  [[ "$out" == *"2. agents/code-explorer.md"*"   changed_result: true"*"   workaround: none"* ]] || fail "$out"
+  expect_fail "no report 3" bash "$SCRIPTS/telemetry.sh" defects drop 3
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects drop 1)" "dropped: report 1"
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects send)" "queued: 1 report, sent at the session's end"
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects)" "reports to the maintainer: none"
+  # Another session's worker leaves it to its own session's end.
+  t_hook start session-2 >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0 "sent before its session ended"
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_posted 'r["kind"], r["workaround"], r["changed_result"]')" '["defect", "none", true]'
+  expect_eq "$(t_posted 'r["claude_code_version"], r["model"], "_session" in r')" '["2.1.334", "claude-opus-5-5", false]'
+  python3 - "$WORK/posted" "$TESTS_DIR/../server" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+import schema
+for line in open(sys.argv[1], encoding="utf-8"):
+    schema.validate(json.loads(line))
+PY
+  [[ "$(cat "$(t_dir)/sent/"*)" != *_session* ]] || fail "sent/ keeps what was not sent"
+}
+
+test_telemetry_a_defect_after_the_checkpoint_leaves_at_the_session_s_end() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_hook start session-1 >/dev/null
+  open_task
+  verified_commit "more"
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report)" >/dev/null
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  out="$(bash "$SCRIPTS/telemetry.sh" defects)"
+  [[ "$out" == "reports to the maintainer: 1"$'\n'"1. agents/code-explorer.md"* ]] || fail "on main, the ended task's report: $out"
+  t_hook start session-2 >/dev/null
+  expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 0 "sent before its session ended"
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_posted 'r["kind"], r["phase"]')" '["defect", "close/check"]'
+  expect_eq "$(t_count held)" 0
+}
+
+test_telemetry_a_defect_of_an_open_task_waits_for_its_checkpoint() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_hook start session-1 >/dev/null
+  open_task
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report)" >/dev/null
+  t_hook end session-1 other >/dev/null
+  t_hook start session-2 >/dev/null
+  expect_eq "$(t_posted 'r["kind"]' | grep -c defect)" 0 "sent without the human's go"
+  expect_eq "$(CLAUDE_CODE_SESSION_ID=session-2 bash "$SCRIPTS/telemetry.sh" defects | head -n 1)" "reports to the maintainer: 1"
+}
+
+test_telemetry_a_defect_outside_a_task_names_its_phase() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_hook start session-1 >/dev/null
+  expect_fail "'phase' is missing" bash "$SCRIPTS/telemetry.sh" defect "$(t_report agent=setup-explorer)"
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report phase=setup agent=setup-explorer)" >/dev/null
+  [[ -n "$(find "$(t_dir)/held/setup" -type f)" ]] || fail "not in held/setup: $(ls -R "$(t_dir)/held")"
+  [[ "$(t_held 'r["task_id"]')" =~ ^[0-9a-f-]{36}$ ]] || fail "task_id: $(t_held 'r["task_id"]')"
+  [[ "$(bash "$SCRIPTS/telemetry.sh" defects)" == "reports to the maintainer: 1"* ]] || fail "not listed"
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_posted 'r["phase"], r["agent"]')" '["setup", "setup-explorer"]'
+}
+
+test_telemetry_drops_a_held_report_after_thirty_days() {
+  t_on
+  export OVERLOAD_TELEMETRY_SYNC=1
+  open_task
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report)" >/dev/null
+  held="$(find "$(t_dir)/held" -type f)"
+  mv "$held" "$(dirname "$held")/$(( $(date +%s) - 31 * 86400 ))-old.json"
+  t_hook start session-2 >/dev/null
+  expect_eq "$(t_count held)" 0
+}
+
+test_telemetry_counts_the_model_s_events() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_hook start session-1 >/dev/null
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  open_task
+  bash "$SCRIPTS/telemetry.sh" event escalation
+  bash "$SCRIPTS/telemetry.sh" event escalation
+  bash "$SCRIPTS/telemetry.sh" event lessons proposed=2 kept_by_critic=1 kept_by_human=1
+  bash "$SCRIPTS/telemetry.sh" event backlog proposed=3 kept_by_critic=0 kept_by_human=2
+  expect_fail "an event is escalation, abandoned, lessons or backlog" bash "$SCRIPTS/telemetry.sh" event other
+  expect_fail "lessons takes proposed, kept_by_critic and kept_by_human" bash "$SCRIPTS/telemetry.sh" event lessons proposed=x
+  bash "$SCRIPTS/telemetry.sh" event abandoned
+  [[ ! -e "$(t_dir)/tasks/docs/readme/describe-project" ]] || fail "the abandoned task's id kept"
+  t_hook end session-1 other >/dev/null
+  expect_eq "$(t_posted 'r["outcome"], r["escalations"]')" '["abandoned", 2]'
+  expect_eq "$(t_posted 'r["lessons"], r["backlog"]')" '[{"proposed": 2, "kept_by_critic": 1, "kept_by_human": 1}, {"proposed": 3, "kept_by_critic": 0, "kept_by_human": 2}]'
+}
