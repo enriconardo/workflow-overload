@@ -53,7 +53,7 @@ Two more ends the reference's list does not spell out. `/branch` ends the sessio
 
 **Claude Code already puts `CLAUDE_CODE_SESSION_ID` there**, with `CLAUDE_PID`. It is in the main agent's Bash and a subagent's, the parent's id in both, and it follows `/clear` and `/branch` the same way (10).
 
-*Design:* the design's `export OVERLOAD_TELEMETRY_SESSION` works as written. `CLAUDE_CODE_SESSION_ID` would do the same with no line in `CLAUDE_ENV_FILE`, but the design cites nothing that promises it. A choice for the owner, below.
+*Design:* the design's `export OVERLOAD_TELEMETRY_SESSION` works as written. `CLAUDE_CODE_SESSION_ID` does the same with no line in `CLAUDE_ENV_FILE`, though the design cites nothing that promises it. The owner chose the variable (below).
 
 ### Do `--resume`, `--continue` and a fork keep the session id?
 
@@ -95,16 +95,13 @@ A run record of the design's fields, built with the numbers of the 0.6.0 probe's
 
 The phase list, which "each phase entered, in order" makes grow with each loop of a review, is most of the size.
 
-*Design:* the design's cap, twice the longest task's record, gives 12 KB, and that refuses the padded record. Two ways:
-
-- keep the phases in order and cap at 32 KB, twice the padded case: at the design's 5,000 records a day, the cap's database fills about 4 times faster than at 8 KB;
-- aggregate the phases by name (each with its entries, active and wall seconds, in the order first entered) and cap at 24 KB.
+*Design:* the design's cap, twice the longest task's record, gives 12 KB, and that refuses the padded record. Two ways: keep the phases in order and cap at 32 KB, twice the padded case, or aggregate them by name and cap at 24 KB. The owner chose the second (below).
 
 ## What changes in the design
 
 1. **`record_id`** (*Plugin side*, *What is collected*): a UUID5 of install, session, task, kind **and the time of the run's first event**, so that a resumed session's second run is a record of its own, and two workers of one run still make one.
-2. **The body cap** (*Server*, *Against abuse*): 32 KB with the phases in order, or 24 KB with the phases aggregated by name. The 12-day figure at 8 KB is recomputed with it. The owner chooses.
-3. **The session tag** (*Task, session and window*): the `CLAUDE_ENV_FILE` line is proven. `CLAUDE_CODE_SESSION_ID` does the same with nothing to write, but is not in what the design cites. The owner chooses: keep the line, or read the variable and drop the line.
+2. **The body cap** (*Server*, *Against abuse*): the owner chose, on 2026-12-03, the phases aggregated by name (each with its entries, active and wall seconds, in the order first entered) and a cap of 24 KB. The 12-day figure at 8 KB is recomputed with it.
+3. **The session tag** (*Task, session and window*): the owner chose, on 2026-12-03, less code. The scripts read `CLAUDE_CODE_SESSION_ID`, and `SessionStart` writes nothing to `CLAUDE_ENV_FILE`. The variable is not in what the design cites: a Claude Code release that drops it would leave events with no session, which the tests of branch 3 should show.
 4. **Ends of a session** (*Known from the hooks reference*):
    - `/branch` ends the session with `reason: resume`, then starts one with `source: fork` in the same process, as `/clear` does. The design's handling of the two workers covers it.
    - `kill -9` fires no end.
