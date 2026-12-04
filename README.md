@@ -103,7 +103,7 @@ telemetry            = false                                     # true: counts 
 | `tests_glob` | the usual test file names of JavaScript, TypeScript, Python and Go | which files are tests: the suite records them, and `commit.sh` protects them |
 | `integrate_tests_glob` | empty: none | which test files `check` leaves out, those `check_integrate` runs: the suite records and protects them too, and `run_integrate_tests` runs them |
 | `red_types` | `AssertionError, NotImplemented` | the failure types the runners report for an assertion and for a stub |
-| `telemetry` | `false` | `true` or `false`: whether the plugin records counts of its own runs (phases, time, review rounds) for its maintainer; never the project's code, text or names. A plugin before 0.7.0 refuses a config that sets it: a team moves to 0.7.0 before anyone does |
+| `telemetry` | `false` | `true` or `false`: whether the plugin records counts of its own runs (phases, time, review rounds) for its maintainer; never the project's code, text or names: see [Telemetry](#telemetry). A plugin before 0.7.0 refuses a config that sets it: a team moves to 0.7.0 before anyone does |
 
 A value never holds ` #`, which starts a comment. A key the version does not know is refused, and so is a config without `check`: a misspelt key would otherwise leave `check` empty, and every commit would pass unchecked. A config of another version is refused with what to change; there is no migration.
 
@@ -169,6 +169,7 @@ Branch names and commit messages follow the project's rules (its CLAUDE.md, its 
 | `.workflow/reference/` | the working tree, briefly | the test-author's throwaway model of a type-level case; deleted before its suite is recorded |
 | `.git/overload/` | the clone | the verified tree, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge |
 | `refs/overload/suite/<branch>/<n>` | the clone | the test-author's recorded suites, outside every branch; deleted at the merge |
+| `.git/overload/telemetry/` | the clone | with `telemetry` on: the clone's `install_id`, each task's id, the sessions' events, the defect reports held for your go, and the records sent and refused ([Telemetry](#telemetry)) |
 
 ## The workflow explained
 
@@ -325,6 +326,39 @@ All are internal to the skills and called as `overload:<name>`.
 | `code-reviewer` | opus | reviews the task's diff against its intent or spec; read-only |
 | `lesson-critic` | opus | judges proposed lessons from their evidence; read-only |
 
+## Telemetry
+
+Off by default. With `telemetry = true` in `.workflow/config`, the plugin sends its maintainer counts of its own runs, and the defects of its own rules that the agents meet, so that the workflow gets cheaper and better from real use rather than from the maintainer's own projects alone. It never sends the project's code, text or names.
+
+**Consent.** The repo opts in, with the key committed; a person opts out in their own shell with `OVERLOAD_TELEMETRY=false`. With it off, nothing is recorded and nothing leaves: a defect the agents met is lost.
+
+**What is sent.** Each record carries:
+
+| Field | Value |
+| --- | --- |
+| `schema`, `kind` | `1`; `run` or `defect` |
+| `record_id` | one per run, so the server stores each once |
+| `install_id` | a random id per clone, in the telemetry folder |
+| `task_id` | a random id per task |
+| `plugin_version`, `claude_code_version`, `model` | the versions and the main agent's model |
+| `os` | `uname -s` only, never the host's name |
+| `effort`, `fork_mode`, `background_tasks` | the session's effort level, and two Claude Code settings that change the main agent's waits |
+| `config_keys` | the keys the config sets, not their values |
+
+A **run record**, one per task and session: the kind of task; its outcome (`merged`, `abandoned`, `open`); each phase entered, how often, with its active and wall seconds; the review rounds and their counts of findings; escalations; verify's and the red check's greens and reds; the scripts' refusals, by file and line, without their message; the hook's denials; the checkpoints' go and changes; the lessons and backlog items proposed and kept; the size of the change (chunks, files, lines added and removed); tokens per agent, model and phase, read from the session's transcripts; the main agent's context and its calls by kind; compactions; whether the session resumed a task.
+
+A **defect report**, where an agent met a rule of the plugin that failed: the phase and agent, the plugin's file, the rule as a passage of that file, a category, and two short texts, `what` happened and the `workaround`, written in the plugin's terms: a file, function, route or test of the project becomes `<file>`, `<function>`, `<route>`, `<test>`. The script refuses a report with an email, a URL or a name of the project in the form of a path, file or function, and so does the server. Each report is shown to you before it leaves, at the task's checkpoint, or in the task's last message when met after it; you may drop any. A workaround that changed your result is among the checkpoint's decisions in any case.
+
+**Never sent**: code and diffs, commit messages, spec and journal text, your words, command output, file or branch names of the project. None of it is needed to fix the plugin.
+
+**Where and for how long.** To `https://overload.enriconardo.com`, the maintainer's own server, at each session's end, by a detached process that never delays Claude Code. The server stores no IP address. Records are deleted after 12 months, but the structured fields of a defect report once resolved or rejected (no text of yours), kept so that a regression shows.
+
+**Seeing it.** In the clone's telemetry folder, `.git/overload/telemetry/`: `sent/` holds every record sent in the last 30 days, as sent; `rejected/` those the server refused, whose count `status.sh` prints; `held/` the reports waiting for your go, dropped after 30 days.
+
+**Erasing it.** Send the maintainer the id in `.git/overload/telemetry/install_id`: every record of that clone is deleted. Deleting the file starts a new id.
+
+> **TODO**, while the maintainer is the only user, before anyone else turns it on: name the data controller and where the server stands; state the legal basis; ask consent per person rather than per repo (today one person's committed key opts in everyone who clones); a self-service erasure, `telemetry.sh forget`.
+
 ## Contributing
 
 Workflow Overload is maintained by one person and integrates by local merge, without pull requests: open an issue to report a bug or discuss a change before working on it. [CLAUDE.md](CLAUDE.md) holds the full rules; the essentials follow.
@@ -386,7 +420,7 @@ It deploys `main`'s `server/` only, clean; makes the admin token when neither si
 
 ### Branches, commits and releases
 
-- Branch: `<type>/<scope>/<description>`, types `feature`, `fix`, `refactor`, `test`, `docs`, `chore`; scope `scripts`, `skill`, `agents`, `hooks` or `repo`.
+- Branch: `<type>/<scope>/<description>`, types `feature`, `fix`, `refactor`, `test`, `docs`, `chore`; scope `scripts`, `skill`, `agents`, `hooks`, `server` or `repo`.
 - Commit: `[<scope>] <type>: <summary>`, the type one of `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`; summary imperative, lowercase, no trailing period, at most 72 characters in all; a body when the why is not obvious.
 - A release bumps `version` in `plugins/overload/.claude-plugin/plugin.json`; a change that breaks existing configs bumps the minor version.
 
