@@ -128,6 +128,13 @@ class RefusesMalformed(unittest.TestCase):
     def test_an_id_that_is_not_a_uuid(self):
         self.assert_malformed(records.run(record_id="1"))
 
+    def test_tokens_without_their_1h_cache_writes(self):
+        # A cache write costs 1.25x the input for 5 minutes, 2x for an hour:
+        # cache_write is all of them, cache_write_1h the part at an hour.
+        record = records.run()
+        del record["tokens"][0]["cache_write_1h"]
+        self.assert_malformed(record)
+
     def test_both_tokens_and_tokens_error(self):
         self.assert_malformed(records.run(tokens_error="transcript_missing"))
 
