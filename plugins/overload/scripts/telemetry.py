@@ -22,6 +22,12 @@ from the start of a resumed or forked session inside a task, to the next
 window or the session's end. A window belongs to the task its events name;
 one with no task is dropped. Each task of a session gives one run record.
 
+Tokens and active time come from the session's transcript and its
+subagents' (<session>/subagents/*.jsonl, each with a .meta.json). A main
+agent's call goes to the window and phase of its time, a subagent's to
+those of its launch. Each call counts once per task, by its message id,
+kept in seen/<task_id>: a fork copies the history with its ids.
+
 A defect report waits in held/<scope>/ for the human, with the session that
 wrote it in `_session`, never sent. The worker that ends that session adds
 the transcript's Claude Code version and model, and drops `_session`; a
@@ -30,6 +36,8 @@ task (one met after the task's checkpoint, or outside a task) leaves once
 its session ended.
 """
 
+import bisect
+import glob
 import json
 import os
 import platform
@@ -52,6 +60,7 @@ CRASHED = 6 * HOUR       # an events file idle this long, with no end, is taken
 TRANSCRIPT_WAIT = 5
 TIMEOUT = 5
 OPENERS = ("resume", "fork")
+MAX_GAP = 300            # seconds between a session's entries: longer is a pause
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -171,10 +180,10 @@ def read_events(path):
 
 
 def windows(events, end):
-    """[(task_id, [events], end)]: the session's windows, each given to the
-    first task its events name; the events before the first window, and
-    the windows of no task, dropped. An event that names another task
-    stays with that task."""
+    """[(task_id, [events], end, primary)]: the session's windows, each given
+    to the first task its events name, primary; the events before the first
+    window, and the windows of no task, dropped. An event that names another
+    task stays with that task, not primary: the window's time is not its."""
     starts = [i for i, e in enumerate(events)
               if e.get("event") == "command"
               or (e.get("event") == "session_start" and e.get("source") in OPENERS
@@ -188,10 +197,45 @@ def windows(events, end):
         if not task:
             continue
         mine = [e for e in chunk if e.get("task_id") in ("", None, task)]
-        out.append((task, mine, until))
+        out.append((task, mine, until, True))
         for other in {e["task_id"] for e in chunk if e.get("task_id") not in ("", None, task)}:
-            out.append((other, [e for e in chunk if e.get("task_id") == other], until))
+            out.append((other, [e for e in chunk if e.get("task_id") == other], until, False))
     return out
+
+
+def phase_change(e):
+    """(phase, entered) for an event that starts a phase's clock; ("", False)
+    for the task's end; None for any other."""
+    kind = e.get("event")
+    name, entry = None, False
+    if kind == "task_open":
+        name, entry = e.get("phase"), True
+    elif kind == "phase":
+        name, entry = e.get("name"), True
+    elif kind in ("command", "session_start") and e.get("phase"):
+        name = e.get("phase")
+    elif kind in ("merged", "abandoned"):
+        return "", False
+    if not isinstance(name, str) or not name:
+        return None
+    return name, entry
+
+
+def timeline(events):
+    """([times], [phases]): the phase from each time on, the last one kept
+    past the task's end, where its last message still belongs."""
+    times, names = [], []
+    for e in events:
+        change = phase_change(e)
+        if change and change[0]:
+            times.append(seconds(e["t"]))
+            names.append(change[0])
+    return times, names
+
+
+def phase_at(line, at):
+    i = bisect.bisect_right(line[0], at)
+    return line[1][i - 1] if i else None
 
 
 def phases(spans):
@@ -210,20 +254,14 @@ def phases(spans):
         current, since = None, None
         for e in events:
             at = seconds(e["t"])
-            kind = e.get("event")
-            name, entry = None, False
-            if kind == "task_open":
-                name, entry = e.get("phase"), True
-            elif kind == "phase":
-                name, entry = e.get("name"), True
-            elif kind in ("command", "session_start") and e.get("phase"):
-                name = e.get("phase")
-            elif kind in ("merged", "abandoned"):
+            change = phase_change(e)
+            if change is None:
+                continue
+            name, entry = change
+            if not name:
                 if current:
                     add(current, at - since)
                 current = None
-                continue
-            if not isinstance(name, str) or not name:
                 continue
             if current:
                 add(current, at - since)
@@ -342,8 +380,196 @@ def transcript_facts(path):
     return facts
 
 
-def records(events, session, ended, install, transcript):
-    """The session's run records, one per task."""
+class Unread(Exception):
+    """A transcript the worker cannot read: its code goes in tokens_error."""
+
+
+SCRIPT = re.compile(r"([\w-]+)\.sh\b")
+STAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|\+00:00)$")
+MODEL = re.compile(r"^[\w.\[\]-]{1,100}$")
+AGENT = re.compile(r"^overload:[\w.-]{1,90}$")
+
+
+def when(value):
+    match = STAMP.match(value) if isinstance(value, str) else None
+    if not match:
+        return None
+    at = seconds(match.group(1) + "Z")
+    return at + float(match.group(2) or 0)
+
+
+def plugin_scripts():
+    try:
+        return {name[:-3] for name in os.listdir(HERE) if name.endswith(".sh")}
+    except OSError:
+        return set()
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    parts = []
+    for c in content if isinstance(content, list) else []:
+        if isinstance(c, dict) and c.get("type") == "text":
+            parts.append(str(c.get("text", "")))
+        elif isinstance(c, dict) and c.get("type") == "tool_result":
+            parts.append(text_of(c.get("content")))
+    return "\n".join(parts)
+
+
+def heard(entry):
+    """What a user entry brings the main agent."""
+    content = (entry.get("message") or {}).get("content") if isinstance(entry.get("message"), dict) else None
+    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+        return "tool result"
+    text = text_of(content)
+    if "<agent-message" in text or "<task-notification>" in text:
+        return "agent report"
+    if entry.get("isMeta") or text.lstrip().startswith("<system-reminder>"):
+        return "reminder"
+    return "human"
+
+
+def read_calls(path):
+    """The API calls of a transcript, by message id in order, its entries'
+    times, and what each user entry brought, in order."""
+    calls, order, stamps = {}, [], []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                at = when(entry.get("timestamp"))
+                if at is not None:
+                    stamps.append(at)
+                message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
+                if entry.get("type") == "assistant" and isinstance(message.get("id"), str):
+                    call = calls.get(message["id"])
+                    if call is None:
+                        call = calls[message["id"]] = {"id": message["id"], "t": at, "usage": None,
+                                                       "model": None, "uses": []}
+                        order.append(("call", message["id"]))
+                    if call["t"] is None:
+                        call["t"] = at
+                    if isinstance(message.get("usage"), dict):
+                        call["usage"], call["model"] = message["usage"], message.get("model")
+                    for c in message.get("content") or []:
+                        if isinstance(c, dict) and c.get("type") == "tool_use":
+                            given = c.get("input") if isinstance(c.get("input"), dict) else {}
+                            command = given.get("command")
+                            call["uses"].append((c.get("id"), c.get("name"),
+                                                 command if isinstance(command, str) else ""))
+                elif entry.get("type") == "user":
+                    order.append(("heard", heard(entry)))
+    except OSError:
+        raise Unread("unreadable")
+    return calls, order, stamps
+
+
+def call_kind(uses, then, scripts):
+    """subagent, journal, script, text, or None for any other call."""
+    if not uses:
+        return "subagent" if then == "agent report" else "text"
+    if all(name == "Bash" for _, name, _ in uses):
+        found = [set(SCRIPT.findall(command)) & scripts for _, _, command in uses]
+        if all(found):
+            return "journal" if set().union(*found) == {"journal"} else "script"
+    return None
+
+
+def usable(call):
+    return call["t"] is not None and call["usage"] is not None and call["model"] != "<synthetic>"
+
+
+def read_transcript(path):
+    """The session's calls, each {id, t, usage, model, agent, kind}, its
+    subagents' placed at their launch, and every entry's time. Raises
+    Unread with its code."""
+    if not path or not os.path.exists(path):
+        raise Unread("no_transcript")
+    calls, order, stamps = read_calls(path)
+    if calls and not any(usable(c) for c in calls.values()):
+        raise Unread("no_usage")
+    then = {}
+    for i, (what, value) in enumerate(order):
+        if what == "call":
+            then[value] = next((v if w == "heard" else "call" for w, v in order[i + 1:]
+                                if w == "call" or v != "reminder"), "end")
+    scripts = plugin_scripts()
+    launches = {}
+    out = []
+    for call in calls.values():
+        for use_id, _, _ in call["uses"]:
+            launches[use_id] = call["t"]
+        if usable(call):
+            out.append(dict(call, agent="main", kind=call_kind(call["uses"], then.get(call["id"]), scripts)))
+    for meta_path in sorted(glob.glob(os.path.join(os.path.splitext(path)[0], "subagents", "*.meta.json"))):
+        try:
+            meta = read_json(meta_path)
+        except (OSError, ValueError):
+            continue
+        sub = meta_path[:-len(".meta.json")] + ".jsonl"
+        if not isinstance(meta, dict) or not os.path.exists(sub):
+            continue
+        agent = meta.get("agentType")
+        agent = agent if isinstance(agent, str) and AGENT.match(agent) else "other"
+        sub_calls, _, sub_stamps = read_calls(sub)
+        stamps.extend(sub_stamps)
+        mine = [c for c in sub_calls.values() if usable(c)]
+        launched = launches.get(meta.get("toolUseId"))
+        if launched is None and mine:
+            launched = min(c["t"] for c in mine)
+        out.extend(dict(c, t=launched, agent=agent, kind=None) for c in mine)
+    # Placed in time, the main agent first at one time.
+    out.sort(key=lambda c: (c["t"], c["agent"] != "main"))
+    return out, sorted(stamps)
+
+
+def count(value):
+    return value if isinstance(value, int) and value >= 0 else 0
+
+
+def token_fields(calls, active, rows):
+    """tokens, main_context and main_calls of one task's calls."""
+    tokens = {}
+    sizes = []
+    kinds = {"subagent": 0, "journal": 0, "script": 0, "text": 0}
+    for call, phase in calls:
+        u = call["usage"]
+        model = call["model"] if isinstance(call["model"], str) and MODEL.match(call["model"]) else "unknown"
+        key = (call["agent"], model, phase)
+        entry = tokens.get(key)
+        if entry is None:
+            entry = tokens[key] = {"agent": call["agent"], "model": model}
+            if phase:
+                entry["phase"] = phase
+            entry.update({"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "calls": 0})
+        entry["input"] += count(u.get("input_tokens"))
+        entry["output"] += count(u.get("output_tokens"))
+        entry["cache_read"] += count(u.get("cache_read_input_tokens"))
+        entry["cache_write"] += count(u.get("cache_creation_input_tokens"))
+        entry["calls"] += 1
+        if call["agent"] == "main":
+            sizes.append(count(u.get("input_tokens")) + count(u.get("cache_read_input_tokens"))
+                         + count(u.get("cache_creation_input_tokens")))
+            if call["kind"]:
+                kinds[call["kind"]] += 1
+    fields = {"tokens": list(tokens.values()), "main_calls": kinds}
+    if sizes:
+        sizes.sort()
+        fields["main_context"] = {"median": sizes[len(sizes) // 2], "p90": sizes[int(len(sizes) * 0.9)]}
+    for row in rows:
+        row["active_s"] = round(active.get(row["phase"], 0.0), 1)
+    return fields
+
+
+def records(events, session, ended, install, transcript, seen=None, counted=None):
+    """The session's run records, one per task. seen: the message ids each
+    task counted already; counted, when given, gets those counted now."""
     if not events:
         return []
     first = events[0]["t"]
@@ -365,10 +591,37 @@ def records(events, session, ended, install, transcript):
     if efforts:
         envelope["effort"] = efforts[-1]
     envelope.update(transcript_facts(transcript) if transcript else {})
-    by_task = {}
-    for task, chunk, until in windows(events, end):
+    by_task, bounds = {}, []
+    for task, chunk, until, primary in windows(events, end):
         spans = by_task.setdefault(task, [])
         spans.append((chunk, until))
+        if primary:
+            bounds.append((seconds(chunk[0]["t"]), until if until is not None else float("inf"),
+                           task, timeline(chunk)))
+    try:
+        calls, stamps = read_transcript(transcript)
+        unread = None
+    except Unread as error:
+        calls, stamps, unread = [], [], str(error)
+
+    def place(at):
+        for start, until, task, line in bounds:
+            if start <= at < until:
+                return task, phase_at(line, at)
+        return None, None
+
+    seen = seen or {}
+    task_calls, active = {}, {}
+    for call in calls:
+        task, phase = place(call["t"])
+        if task and call["id"] not in seen.get(task, ()):
+            task_calls.setdefault(task, []).append((call, phase))
+    for before, at in zip(stamps, stamps[1:]):
+        if 0 < at - before < MAX_GAP:
+            task, phase = place(at)
+            if task and phase:
+                spent = active.setdefault(task, {})
+                spent[phase] = spent.get(phase, 0.0) + at - before
     out = []
     for task, spans in by_task.items():
         mine = [e for chunk, _ in spans for e in chunk]
@@ -380,8 +633,23 @@ def records(events, session, ended, install, transcript):
         record["task_id"] = task
         record["task"] = kinds[-1]
         record.update(run_fields(mine, spans, starts[0] if starts else None))
+        if unread:
+            record["tokens_error"] = unread
+        else:
+            mine_calls = task_calls.get(task, [])
+            record.update(token_fields(mine_calls, active.get(task, {}), record["phases"]))
+            if counted is not None:
+                counted[task] = [call["id"] for call, _ in mine_calls]
         out.append(record)
     return out
+
+
+def read_seen(folder, task):
+    try:
+        with open(os.path.join(folder, "seen", task), encoding="utf-8") as f:
+            return {line.strip() for line in f if line.strip()}
+    except OSError:
+        return set()
 
 
 def make(folder, session, info, install, now):
@@ -399,8 +667,24 @@ def make(folder, session, info, install, now):
     version = plugin_version()
     facts = transcript_facts(transcript) if transcript else {}
     if not os.path.exists(os.path.join(folder, "blocked", version)):
-        for record in records(read_events(events_file), session, info.get("ended"), install, transcript):
+        events = read_events(events_file)
+        seen, counted = {}, {}
+        for task in {e.get("task_id") for e in events}:
+            if isinstance(task, str) and re.match(r"^[0-9a-f-]{36}$", task):
+                seen[task] = read_seen(folder, task)
+        made = records(events, session, info.get("ended"), install, transcript, seen, counted)
+        for record in made:
             write_json(os.path.join(folder, "outbox", "%d-%s.json" % (now, record["record_id"])), record)
+        # Only once the records are out: a worker killed in between makes the
+        # same record_id again, which the server stores once.
+        for record in made:
+            path = os.path.join(folder, "seen", record["task_id"])
+            if record["outcome"] != "open":
+                remove(path)
+            elif counted.get(record["task_id"]):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write("".join(mid + "\n" for mid in counted[record["task_id"]]))
     for path in held_reports(folder) + files(os.path.join(folder, "outbox")):
         try:
             report = read_json(path)
@@ -751,7 +1035,7 @@ def recover(folder, now):
                 os.rename(path, os.path.join(folder, "outbox", os.path.basename(path)))
             except OSError:
                 pass
-    for sub in ("sent", "rejected"):
+    for sub in ("sent", "rejected", "seen"):
         for path in files(os.path.join(folder, sub)):
             if age(path, now) > KEEP:
                 remove(path)
