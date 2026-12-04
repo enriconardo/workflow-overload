@@ -92,7 +92,7 @@ RUN_OPTIONAL = {
     "tokens": listof(obj({
         "agent": NAME_STR, "model": NAME_STR, "input": INT, "output": INT,
         "cache_read": INT, "cache_write": INT, "calls": INT,
-    })),
+    }, {"phase": NAME_STR})),
     "tokens_error": string(40),
     "main_context": obj({"median": INT, "p90": INT}),
     "main_calls": obj({"subagent": INT, "journal": INT, "script": INT, "text": INT}),

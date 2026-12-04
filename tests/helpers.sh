@@ -227,6 +227,21 @@ t_hook() {
     CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/telemetry.sh" "$1"
 }
 
+# t_call <transcript> <message id> [<agent's tool use id>]: appends an API
+# call of 1,000 tokens at the present time, launching an agent if given.
+t_call() {
+  mkdir -p "$(dirname "$1")"
+  python3 - "$@" >>"$1" <<'PY'
+import datetime, json, sys
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+uses = [{"type": "tool_use", "id": sys.argv[3], "name": "Agent", "input": {}}] if len(sys.argv) > 3 else []
+print(json.dumps({"type": "assistant", "timestamp": now, "version": "2.1.334", "message": {
+    "id": sys.argv[2], "model": "claude-opus-5-5", "content": uses,
+    "usage": {"input_tokens": 1, "output_tokens": 10, "cache_read_input_tokens": 980,
+              "cache_creation_input_tokens": 9}}}))
+PY
+}
+
 # t_posted <python expression over r, a record>: the expression for each
 # record the fake server got, a line each.
 t_posted() {
