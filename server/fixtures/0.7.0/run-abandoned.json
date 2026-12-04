@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "kind": "run",
+  "install_id": "bc207b5c-584d-4f88-a436-29f28f889d1d",
+  "plugin_version": "0.7.0",
+  "os": "Linux",
+  "fork_mode": "on",
+  "background_tasks": "on",
+  "config_keys": [
+    "check",
+    "main",
+    "telemetry",
+    "version"
+  ],
+  "claude_code_version": "2.1.334",
+  "model": "claude-opus-5-5",
+  "record_id": "768d893b-d611-53ac-826f-3f1849b8353d",
+  "task_id": "c208d091-2225-482f-8b55-17e77e84a17d",
+  "task": "s",
+  "phases": [
+    {
+      "phase": "s/implement",
+      "entries": 1,
+      "wall_s": 0.0,
+      "active_s": 0.0
+    }
+  ],
+  "compactions": 0,
+  "resumed": {
+    "resumed": false
+  },
+  "outcome": "abandoned",
+  "tokens": [
+    {
+      "agent": "main",
+      "model": "claude-opus-5-5",
+      "input": 1,
+      "output": 10,
+      "cache_read": 980,
+      "cache_write": 9,
+      "cache_write_1h": 0,
+      "calls": 1
+    }
+  ],
+  "main_calls": {
+    "subagent": 0,
+    "journal": 0,
+    "script": 0,
+    "text": 1
+  },
+  "main_context": {
+    "median": 990,
+    "p90": 990
+  }
+}

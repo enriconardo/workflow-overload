@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "kind": "run",
+  "install_id": "b9bcfc46-6081-41bb-aa4d-98a0cc36a37f",
+  "plugin_version": "0.7.0",
+  "os": "Linux",
+  "fork_mode": "on",
+  "background_tasks": "on",
+  "config_keys": [
+    "check",
+    "main",
+    "telemetry",
+    "version"
+  ],
+  "claude_code_version": "2.1.334",
+  "model": "claude-opus-5-5",
+  "record_id": "40e71b86-246c-5ccc-b008-6789fda8593b",
+  "task_id": "0283599c-5fae-4c3c-a77d-4100dec72506",
+  "task": "build",
+  "phases": [
+    {
+      "phase": "l/chunk-1/test",
+      "entries": 1,
+      "wall_s": 0.0,
+      "active_s": 0.0
+    }
+  ],
+  "reviews": [
+    {
+      "review": "step",
+      "rounds": [
+        3
+      ]
+    }
+  ],
+  "compactions": 0,
+  "resumed": {
+    "resumed": false
+  },
+  "outcome": "open",
+  "tokens": [
+    {
+      "agent": "main",
+      "model": "claude-opus-5-5",
+      "input": 1,
+      "output": 10,
+      "cache_read": 980,
+      "cache_write": 9,
+      "cache_write_1h": 0,
+      "calls": 1
+    }
+  ],
+  "main_calls": {
+    "subagent": 0,
+    "journal": 0,
+    "script": 0,
+    "text": 1
+  },
+  "main_context": {
+    "median": 990,
+    "p90": 990
+  }
+}

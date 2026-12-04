@@ -1,9 +1,13 @@
 """Tests of schema.py: `python3 -m unittest discover -s server`."""
 
+import json
+import pathlib
 import unittest
 
 import schema
 from tests import records
+
+FIXTURES = pathlib.Path(__file__).resolve().parent.parent / "fixtures"
 
 
 class Accepts(unittest.TestCase):
@@ -57,6 +61,22 @@ class Accepts(unittest.TestCase):
 
     def test_a_word_with_a_slash_that_is_no_path(self):
         schema.validate(records.defect(what="the rule says input/output, the agent did otherwise"))
+
+
+class Fixtures(unittest.TestCase):
+    def test_every_release_s_records_stay_accepted(self):
+        files = sorted(FIXTURES.glob("*/*.json"))
+        self.assertTrue(files, "no record in server/fixtures/<version>/")
+        for path in files:
+            with self.subTest(fixture=str(path.relative_to(FIXTURES))):
+                record = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(record["plugin_version"], path.parent.name)
+                schema.validate(record)
+
+    def test_the_0_7_0_records_cover_both_kinds(self):
+        kinds = {json.loads(p.read_text(encoding="utf-8"))["kind"]
+                 for p in (FIXTURES / "0.7.0").glob("*.json")}
+        self.assertEqual(kinds, {"run", "defect"})
 
 
 class RefusesUnknown(unittest.TestCase):

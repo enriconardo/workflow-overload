@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "kind": "run",
+  "install_id": "3ef70dae-14ad-43d8-8007-95b8af2f545d",
+  "plugin_version": "0.7.0",
+  "os": "Linux",
+  "fork_mode": "on",
+  "background_tasks": "on",
+  "config_keys": [
+    "check",
+    "main",
+    "telemetry",
+    "version"
+  ],
+  "claude_code_version": "2.1.334",
+  "model": "claude-opus-5-5",
+  "record_id": "fa92ffdf-db03-5f62-a170-06f309858020",
+  "task_id": "ffbbefd3-c89c-4920-9b7a-570796a38368",
+  "task": "s",
+  "phases": [
+    {
+      "phase": "s/implement",
+      "entries": 1,
+      "wall_s": 8.0,
+      "active_s": 7.0
+    },
+    {
+      "phase": "close/check",
+      "entries": 1,
+      "wall_s": 1.0,
+      "active_s": 0.0
+    },
+    {
+      "phase": "close/checkpoint",
+      "entries": 1,
+      "wall_s": 0.0,
+      "active_s": 0.0
+    },
+    {
+      "phase": "close/integrate",
+      "entries": 1,
+      "wall_s": 0.0,
+      "active_s": 0.0
+    }
+  ],
+  "checkpoints": {
+    "go": 1,
+    "changes": 0,
+    "back_to": []
+  },
+  "reviews": [
+    {
+      "review": "spec",
+      "rounds": [
+        2
+      ]
+    }
+  ],
+  "verify": {
+    "green": 1,
+    "red": 1,
+    "seconds": 0
+  },
+  "escalations": 1,
+  "lessons": {
+    "proposed": 2,
+    "kept_by_critic": 1,
+    "kept_by_human": 1
+  },
+  "backlog": {
+    "proposed": 1,
+    "kept_by_critic": 0,
+    "kept_by_human": 0
+  },
+  "size": {
+    "chunks": 0,
+    "files": 1,
+    "added": 1,
+    "removed": 0
+  },
+  "compactions": 0,
+  "resumed": {
+    "resumed": false
+  },
+  "outcome": "merged",
+  "tokens": [
+    {
+      "agent": "main",
+      "model": "claude-opus-5-5",
+      "phase": "s/implement",
+      "input": 1,
+      "output": 10,
+      "cache_read": 980,
+      "cache_write": 9,
+      "cache_write_1h": 0,
+      "calls": 1
+    }
+  ],
+  "main_calls": {
+    "subagent": 0,
+    "journal": 0,
+    "script": 0,
+    "text": 1
+  },
+  "main_context": {
+    "median": 990,
+    "p90": 990
+  }
+}
