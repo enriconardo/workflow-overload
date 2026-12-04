@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "kind": "run",
+  "install_id": "06b9065c-d8fc-4e88-9889-d4c9f2d0a336",
+  "plugin_version": "0.7.0",
+  "os": "Linux",
+  "fork_mode": "on",
+  "background_tasks": "on",
+  "config_keys": [
+    "check",
+    "main",
+    "telemetry",
+    "version"
+  ],
+  "record_id": "be8085f2-de8b-5cfe-9364-6ebf0c4b6ee9",
+  "task_id": "62fee37b-362b-4696-bad3-277201f3d0fe",
+  "task": "s",
+  "phases": [
+    {
+      "phase": "s/implement",
+      "entries": 1,
+      "wall_s": 0.0
+    }
+  ],
+  "verify": {
+    "green": 1,
+    "red": 0,
+    "seconds": 0
+  },
+  "compactions": 0,
+  "resumed": {
+    "resumed": false
+  },
+  "outcome": "open",
+  "tokens_error": "no_transcript"
+}
