@@ -16,7 +16,9 @@ die() { echo "deploy: $*" >&2; exit 1; }
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
-[ $# -eq 1 ] && [ -n "$1" ] || die "usage: server/deploy.sh <ssh target>"
+if [ $# -ne 1 ] || [ -z "$1" ]; then
+  die "usage: server/deploy.sh <ssh target>"
+fi
 target="$1"
 dir="${OVERLOAD_DEPLOY_DIR:-/opt/overload}"
 case "$dir" in
