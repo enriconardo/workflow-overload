@@ -1352,6 +1352,36 @@ PY
   done
 }
 
+test_telemetry_end_sends_the_task_s_tokens() {
+  t_on
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  local main="$WORK/transcripts/session-1.jsonl" agents="$WORK/transcripts/session-1/subagents"
+  t_hook start session-1 >/dev/null
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  open_task
+  local task
+  task="$(head -n 1 "$(t_dir)/tasks/docs/readme/describe-project")"
+  # m0 was counted for the task by an earlier session: a fork copied it.
+  mkdir -p "$(t_dir)/seen"
+  echo m0 >"$(t_dir)/seen/$task"
+  t_call "$main" m0
+  t_call "$main" m1 tu1
+  t_call "$agents/agent-a.jsonl" s1
+  printf '{"agentType":"overload:code-reviewer","toolUseId":"tu1"}' >"$agents/agent-a.meta.json"
+  t_call "$main" m2
+  python3 -c 'import time; time.sleep(1.1)'
+  verified_commit "more"
+  bash "$SCRIPTS/journal.sh" set phase close/checkpoint
+  bash "$SCRIPTS/journal.sh" set phase close/integrate
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  t_hook end session-1 prompt_input_exit >/dev/null
+  expect_eq "$(t_posted '[(t["agent"], t.get("phase"), t["calls"]) for t in r["tokens"]]')" \
+    '[["main", "s/implement", 2], ["overload:code-reviewer", "s/implement", 1]]'
+  expect_eq "$(t_posted '"active_s" in r["phases"][0], r["main_context"]["median"]')" '[true, 990]'
+  [[ ! -e "$(t_dir)/seen/$task" ]] || fail "the merged task's seen/ kept"
+}
+
 test_telemetry_end_returns_at_once_and_the_worker_sends() {
   t_on
   t_server 202

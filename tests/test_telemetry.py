@@ -3,8 +3,11 @@
 the server's own schema.py."""
 
 import importlib.util
+import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,8 +35,8 @@ def event(minute, kind_of_event, task="", kind="", **fields):
     return out
 
 
-def make(events, ended=at(59), session="session-1"):
-    made = telemetry.records(events, session, ended, INSTALL, "")
+def make(events, ended=at(59), session="session-1", transcript="", seen=None, counted=None):
+    made = telemetry.records(events, session, ended, INSTALL, transcript, seen, counted)
     for record in made:
         schema.validate(record)
     return {r["task_id"]: r for r in made}
@@ -175,6 +178,166 @@ class Fields(unittest.TestCase):
         record = make([event(0, "command", name="task"), event(1, "task_open", A, phase="s/implement")])[A]
         for key in ("escalations", "lessons", "backlog"):
             self.assertNotIn(key, record)
+
+
+# --- transcripts --------------------------------------------------------------
+
+def ts(minute, second=0):
+    return "2026-12-03T10:%02d:%02d.250Z" % (minute, second)
+
+
+def usage(n):
+    """A call of n tokens of context, read from the cache, and 10 out."""
+    return {"input_tokens": 1, "cache_creation_input_tokens": 9, "cache_read_input_tokens": n - 10,
+            "output_tokens": 10}
+
+
+def call(stamp, mid, n=1000, model="claude-opus-5-5", uses=(), text=""):
+    content = [{"type": "text", "text": text}] if text else []
+    for use_id, name, command in uses:
+        content.append({"type": "tool_use", "id": use_id, "name": name,
+                        "input": {"command": command} if command else {"prompt": "x"}})
+    return {"type": "assistant", "timestamp": stamp, "version": "2.1.334",
+            "message": {"id": mid, "model": model, "usage": usage(n), "content": content}}
+
+
+def result(stamp, use_id):
+    return {"type": "user", "timestamp": stamp,
+            "message": {"content": [{"type": "tool_result", "tool_use_id": use_id, "content": "ok"}]}}
+
+
+def report(stamp):
+    return {"type": "user", "timestamp": stamp,
+            "message": {"content": "<task-notification>done</task-notification>"}}
+
+
+def human(stamp):
+    return {"type": "user", "timestamp": stamp, "message": {"content": "go"}}
+
+
+class Transcripts(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.main = os.path.join(self.dir, "session-1.jsonl")
+
+    def write(self, path, entries):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            for entry in entries:
+                f.write((entry if isinstance(entry, str) else json.dumps(entry)) + "\n")
+
+    def subagent(self, name, agent_type, use_id, entries):
+        folder = os.path.join(self.dir, "session-1", "subagents")
+        self.write(os.path.join(folder, name + ".jsonl"), entries)
+        with open(os.path.join(folder, name + ".meta.json"), "w", encoding="utf-8") as f:
+            json.dump({"agentType": agent_type, "toolUseId": use_id, "requestShape": "foreground"}, f)
+
+    SPEC_TASK = [
+        event(1, "command", name="task"),
+        event(2, "task_open", A, kind="spec", phase="l/spec"),
+        event(10, "phase", A, name="l/spec-review"),
+        event(20, "phase", A, name="l/checkpoint"),
+    ]
+
+    def test_tokens_by_agent_model_and_phase(self):
+        self.write(self.main, [
+            call(ts(0, 30), "m0"),                                   # before the first command
+            call(ts(1, 30), "m1"),                                   # the window's, no phase yet
+            call(ts(3), "m2", uses=[("tu1", "Agent", "")]),
+            call(ts(3), "m2", uses=[("tu1b", "Read", "")]),          # one id, two entries
+            call(ts(11), "m3", uses=[("tu2", "Agent", "")]),
+            call(ts(21), "m4", model="<synthetic>"),
+        ])
+        # Launched in l/spec, the reviewer's calls stay there, the later one too.
+        self.subagent("agent-a", "overload:spec-reviewer", "tu1", [
+            call(ts(3, 10), "s1", n=500, model="claude-sonnet-5-5"),
+            call(ts(12), "s2", n=500, model="claude-sonnet-5-5"),
+        ])
+        self.subagent("agent-b", "general-purpose", "tu2", [call(ts(11, 30), "s3", n=200)])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        self.assertNotIn("tokens_error", record)
+        self.assertEqual(record["tokens"], [
+            {"agent": "main", "model": "claude-opus-5-5", "input": 1, "output": 10,
+             "cache_read": 990, "cache_write": 9, "calls": 1},
+            {"agent": "main", "model": "claude-opus-5-5", "phase": "l/spec", "input": 1, "output": 10,
+             "cache_read": 990, "cache_write": 9, "calls": 1},
+            {"agent": "overload:spec-reviewer", "model": "claude-sonnet-5-5", "phase": "l/spec",
+             "input": 2, "output": 20, "cache_read": 980, "cache_write": 18, "calls": 2},
+            {"agent": "main", "model": "claude-opus-5-5", "phase": "l/spec-review", "input": 1, "output": 10,
+             "cache_read": 990, "cache_write": 9, "calls": 1},
+            {"agent": "other", "model": "claude-opus-5-5", "phase": "l/spec-review", "input": 1,
+             "output": 10, "cache_read": 190, "cache_write": 9, "calls": 1},
+        ])
+
+    def test_a_call_counted_for_the_task_is_never_counted_again(self):
+        # A fork copies the history with its message ids.
+        self.write(self.main, [call(ts(3), "m1"), call(ts(4), "m2"), call(ts(5), "m3")])
+        counted = {}
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main,
+                      seen={A: {"m1", "m2"}}, counted=counted)[A]
+        self.assertEqual([t["calls"] for t in record["tokens"]], [1])
+        self.assertEqual(counted, {A: ["m3"]})
+
+    def test_active_seconds_pause_over_five_minutes(self):
+        self.write(self.main, [
+            human(ts(3)), call(ts(3, 20), "m1"), result(ts(3, 50), "x"),    # 50 s in l/spec
+            human(ts(11)), call(ts(11, 40), "m2"),                          # 7 min later: a pause
+            human(ts(21)), human(ts(21, 30)),                               # 30 s in l/checkpoint
+        ])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        self.assertEqual([(p["phase"], p.get("active_s")) for p in record["phases"]], [
+            ("l/spec", 50.0), ("l/spec-review", 40.0), ("l/checkpoint", 30.0)])
+
+    def test_a_long_subagent_is_no_pause_of_the_main_agent(self):
+        self.write(self.main, [call(ts(3), "m1", uses=[("tu1", "Agent", "")]), report(ts(9))])
+        self.subagent("agent-a", "overload:spec-reviewer", "tu1",
+                      [call(ts(3, 10) if m == 3 else ts(m), "s%d" % m) for m in (3, 5, 7, 8)])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        self.assertEqual(record["phases"][0]["active_s"], 360.0)
+
+    def test_the_main_agent_s_context_and_calls_by_kind(self):
+        journal = "bash /p/scripts/journal.sh set phase l/spec"
+        self.write(self.main, [
+            call(ts(3), "m1", n=1000, uses=[("tu1", "Agent", "")]), result(ts(3, 1), "tu1"),
+            call(ts(3, 2), "m2", n=2000), report(ts(4)),                           # waits for it
+            call(ts(4, 1), "m3", n=3000, uses=[("tu2", "Bash", journal)]), result(ts(4, 2), "tu2"),
+            call(ts(4, 3), "m4", n=4000, uses=[("tu3", "Bash", "bash /p/scripts/verify.sh && "
+                                                     "bash /p/scripts/journal.sh log x")]),
+            result(ts(4, 4), "tu3"),
+            call(ts(4, 5), "m5", n=5000, uses=[("tu4", "Bash", "npm test")]), result(ts(4, 6), "tu4"),
+            call(ts(4, 7), "m6", n=6000, uses=[("tu5", "Edit", "")]), result(ts(4, 8), "tu5"),
+            call(ts(4, 9), "m7", n=7000, text="Done."), human(ts(5)),
+            call(ts(5, 1), "m8", n=8000, text="Here it is."),
+            {"type": "user", "timestamp": ts(5, 2), "isMeta": True, "message": {"content": "<system-reminder>"}},
+            call(ts(5, 3), "m9", n=9000, uses=[("tu6", "Bash", "bash /p/scripts/sync.sh")]),
+            result(ts(5, 4), "tu6"),
+            call(ts(5, 5), "m10", n=10000, text="Bye."),
+        ])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        # Context: input, cache read and cache write; 10 calls of 1,000 to 10,000.
+        self.assertEqual(record["main_context"], {"median": 6000, "p90": 10000})
+        self.assertEqual(record["main_calls"], {"subagent": 1, "journal": 1, "script": 2, "text": 3})
+
+    def test_a_transcript_it_cannot_read_gives_a_code(self):
+        bad = os.path.join(self.dir, "folder.jsonl")
+        os.makedirs(bad)
+        no_usage = os.path.join(self.dir, "no-usage.jsonl")
+        self.write(no_usage, [{"type": "assistant", "message": {"id": "m1", "model": "x"}}, "not json"])
+        for transcript, code in (("", "no_transcript"), (os.path.join(self.dir, "none.jsonl"), "no_transcript"),
+                                 (bad, "unreadable"), (no_usage, "no_usage")):
+            record = make(self.SPEC_TASK, ended=at(30), transcript=transcript)[A]
+            self.assertEqual(record["tokens_error"], code, transcript)
+            for key in ("tokens", "main_context", "main_calls"):
+                self.assertNotIn(key, record)
+            self.assertFalse(any("active_s" in p for p in record["phases"]))
+
+    def test_a_session_with_no_call_in_the_task(self):
+        self.write(self.main, [human(ts(3))])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        self.assertEqual(record["tokens"], [])
+        self.assertNotIn("main_context", record)
+        self.assertEqual(record["main_calls"], {"subagent": 0, "journal": 0, "script": 0, "text": 0})
 
 
 if __name__ == "__main__":
