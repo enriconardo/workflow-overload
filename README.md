@@ -345,6 +345,7 @@ plugins/overload/                 what an install copies
   hooks/hooks.json                hooks, silent without a journal, but the telemetry's, silent with it off
   scripts/                        bash for the steps, python3 for parsing
 tests/                            tests of the scripts, outside the install
+server/                           the telemetry API, outside the install: schema, store, HTTP, deploy, admin client
 docs/                             design and probes
 ```
 
@@ -358,13 +359,30 @@ docs/                             design and probes
 ### Checks
 
 ```
-shellcheck -x plugins/overload/scripts/*.sh tests/*.sh
+shellcheck -x plugins/overload/scripts/*.sh tests/*.sh server/*.sh
 tests/run.sh
 python3 -m unittest discover -s tests
+python3 -m unittest discover -s server
 claude plugin validate .
 ```
 
-CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it.
+CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it; a change to `server/`, with one in `server/tests/`.
+
+### Deploying the telemetry server
+
+The API runs in Docker on a host behind its nginx. Once per host:
+
+1. Point the domain's DNS at the host; install Docker with compose, nginx and certbot; let the ssh user run `docker` and write the deploy folder.
+2. Copy `server/nginx.conf` to the host's nginx sites, with its `443` block commented out; `certbot certonly --nginx -d <domain>`; restore the block with the certificate lines; `nginx -t` and reload.
+3. Name the host in `~/.ssh/config`, with its key.
+
+Then, for the first deploy and every one after:
+
+```
+OVERLOAD_DEPLOY_DIR=/opt/overload server/deploy.sh <ssh host or alias>
+```
+
+It deploys `main`'s `server/` only, clean; makes the admin token when neither side has one, or copies it to the side that lacks it (`~/.config/overload-admin/token` here, `server/.env` there); runs `docker compose up -d --build`; and checks the API through its public URL. `OVERLOAD_DEPLOY_KEY` gives ssh a key the host's config does not name. The database lives in the `overload_data` volume, kept across deploys.
 
 ### Branches, commits and releases
 
