@@ -47,9 +47,10 @@ def run(**fields):
         "size": {"chunks": 5, "files": 12, "added": 640, "removed": 85},
         "tokens": [
             {"agent": "main", "model": "claude-opus-5-5", "input": 120000, "output": 45000,
-             "cache_read": 9800000, "cache_write": 410000, "calls": 230},
+             "cache_read": 9800000, "cache_write": 410000, "cache_write_1h": 300000,
+             "calls": 230},
             {"agent": "code-reviewer", "model": "claude-sonnet-5-5", "input": 9000, "output": 3000,
-             "cache_read": 700000, "cache_write": 50000, "calls": 31},
+             "cache_read": 700000, "cache_write": 50000, "cache_write_1h": 0, "calls": 31},
         ],
         "main_context": {"median": 62000, "p90": 118000},
         "main_calls": {"subagent": 14, "journal": 40, "script": 120, "text": 9},

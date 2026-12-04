@@ -91,7 +91,7 @@ RUN_OPTIONAL = {
     "size": obj({"chunks": INT, "files": INT, "added": INT, "removed": INT}),
     "tokens": listof(obj({
         "agent": NAME_STR, "model": NAME_STR, "input": INT, "output": INT,
-        "cache_read": INT, "cache_write": INT, "calls": INT,
+        "cache_read": INT, "cache_write": INT, "cache_write_1h": INT, "calls": INT,
     }, {"phase": NAME_STR})),
     "tokens_error": string(40),
     "main_context": obj({"median": INT, "p90": INT}),
