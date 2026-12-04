@@ -547,11 +547,17 @@ def token_fields(calls, active, rows):
             entry = tokens[key] = {"agent": call["agent"], "model": model}
             if phase:
                 entry["phase"] = phase
-            entry.update({"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "calls": 0})
+            entry.update({"input": 0, "output": 0, "cache_read": 0, "cache_write": 0,
+                          "cache_write_1h": 0, "calls": 0})
         entry["input"] += count(u.get("input_tokens"))
         entry["output"] += count(u.get("output_tokens"))
         entry["cache_read"] += count(u.get("cache_read_input_tokens"))
         entry["cache_write"] += count(u.get("cache_creation_input_tokens"))
+        # A cache write costs more for an hour than for 5 minutes; without
+        # the split, all of it is for 5 minutes.
+        durations = u.get("cache_creation")
+        if isinstance(durations, dict):
+            entry["cache_write_1h"] += count(durations.get("ephemeral_1h_input_tokens"))
         entry["calls"] += 1
         if call["agent"] == "main":
             sizes.append(count(u.get("input_tokens")) + count(u.get("cache_read_input_tokens"))
