@@ -18,7 +18,7 @@ plugins/overload/                 what an install copies
   hooks/hooks.json                hooks, silent without a journal, but the telemetry's, silent with it off
   scripts/                        bash for the steps, python3 for parsing
 tests/                            tests of the scripts, outside the install
-server/                           the telemetry API, outside the install: schema, store, HTTP, deploy
+server/                           the telemetry API, outside the install: schema, store, HTTP, deploy, admin client
   tests/                          its tests
 docs/                             design and probes
 ```
