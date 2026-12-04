@@ -187,8 +187,10 @@ def ts(minute, second=0):
 
 
 def usage(n):
-    """A call of n tokens of context, read from the cache, and 10 out."""
+    """A call of n tokens of context, read from the cache, and 10 out; of the
+    9 written to the cache, 6 for an hour."""
     return {"input_tokens": 1, "cache_creation_input_tokens": 9, "cache_read_input_tokens": n - 10,
+            "cache_creation": {"ephemeral_5m_input_tokens": 3, "ephemeral_1h_input_tokens": 6},
             "output_tokens": 10}
 
 
@@ -259,16 +261,23 @@ class Transcripts(unittest.TestCase):
         self.assertNotIn("tokens_error", record)
         self.assertEqual(record["tokens"], [
             {"agent": "main", "model": "claude-opus-5-5", "input": 1, "output": 10,
-             "cache_read": 990, "cache_write": 9, "calls": 1},
+             "cache_read": 990, "cache_write": 9, "cache_write_1h": 6, "calls": 1},
             {"agent": "main", "model": "claude-opus-5-5", "phase": "l/spec", "input": 1, "output": 10,
-             "cache_read": 990, "cache_write": 9, "calls": 1},
+             "cache_read": 990, "cache_write": 9, "cache_write_1h": 6, "calls": 1},
             {"agent": "overload:spec-reviewer", "model": "claude-sonnet-5-5", "phase": "l/spec",
-             "input": 2, "output": 20, "cache_read": 980, "cache_write": 18, "calls": 2},
+             "input": 2, "output": 20, "cache_read": 980, "cache_write": 18, "cache_write_1h": 12, "calls": 2},
             {"agent": "main", "model": "claude-opus-5-5", "phase": "l/spec-review", "input": 1, "output": 10,
-             "cache_read": 990, "cache_write": 9, "calls": 1},
+             "cache_read": 990, "cache_write": 9, "cache_write_1h": 6, "calls": 1},
             {"agent": "other", "model": "claude-opus-5-5", "phase": "l/spec-review", "input": 1,
-             "output": 10, "cache_read": 190, "cache_write": 9, "calls": 1},
+             "output": 10, "cache_read": 190, "cache_write": 9, "cache_write_1h": 6, "calls": 1},
         ])
+
+    def test_cache_writes_without_their_duration_count_as_5_minutes(self):
+        old = call(ts(3), "m1")
+        del old["message"]["usage"]["cache_creation"]
+        self.write(self.main, [old])
+        record = make(self.SPEC_TASK, ended=at(30), transcript=self.main)[A]
+        self.assertEqual([(t["cache_write"], t["cache_write_1h"]) for t in record["tokens"]], [(9, 0)])
 
     def test_a_call_counted_for_the_task_is_never_counted_again(self):
         # A fork copies the history with its message ids.
