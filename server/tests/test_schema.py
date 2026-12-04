@@ -35,6 +35,14 @@ class Accepts(unittest.TestCase):
         del record["phases"][0]["active_s"]
         schema.validate(record)
 
+    def test_tokens_by_agent_model_and_phase(self):
+        # One entry per agent, model and phase: the phase is optional, so
+        # that a cost stays computable per model.
+        record = records.run()
+        record["tokens"][0]["phase"] = "build/l-chunk"
+        record["tokens"].append(dict(record["tokens"][0], phase="build/checkpoint"))
+        schema.validate(record)
+
     def test_a_missing_rule_without_its_rule(self):
         schema.validate(records.without(records.defect(category="missing rule"), "rule"))
 
