@@ -1,5 +1,7 @@
 # The API alone: nginx on the host proxies to it on 127.0.0.1:8790.
 # OVERLOAD_ADMIN_TOKEN comes from server/.env, never committed.
+# The name, not the folder's, names the volume: overload_data wherever it runs.
+name: overload
 services:
   api:
     build: .

@@ -35,7 +35,7 @@ docs/                             design and probes
 ## Checks
 
 ```
-shellcheck -x plugins/overload/scripts/*.sh tests/*.sh
+shellcheck -x plugins/overload/scripts/*.sh tests/*.sh server/*.sh
 tests/run.sh
 python3 -m unittest discover -s tests
 python3 -m unittest discover -s server
