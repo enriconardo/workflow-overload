@@ -1,0 +1,25 @@
+// workflow-overload's dev container. The repository lives in a Docker volume,
+// made by "Dev Containers: Clone Repository in Container Volume": nothing of the
+// host is bound. The README's "Development environment" says how to create it.
+{
+  "name": "workflow-overload",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  // A volume has no host owner to align the uid with.
+  "updateRemoteUserUID": false,
+  "init": true,
+  // Fixed names, so that a rebuild finds them again: Claude Code's config and
+  // login, the admin client's token and state (server/admin.py).
+  "mounts": [
+    "source=workflow-overload-claude-config,target=/home/vscode/.claude,type=volume",
+    "source=workflow-overload-admin-config,target=/home/vscode/.config/overload-admin,type=volume",
+    "source=workflow-overload-admin-state,target=/home/vscode/.local/share/overload-admin,type=volume"
+  ],
+  // A clone of a branch has no local main, which the workflow merges into.
+  "postCreateCommand": "git rev-parse --verify -q refs/heads/main >/dev/null || git branch main origin/main",
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code", "timonwong.shellcheck"]
+    }
+  }
+}

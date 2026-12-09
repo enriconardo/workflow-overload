@@ -6,6 +6,7 @@ The Claude Code plugin `overload` and its marketplace `workflow-overload`. Its c
 
 ```
 .claude-plugin/marketplace.json   the marketplace: one plugin, ./plugins/overload
+.devcontainer/                    the dev container, where development happens
 plugins/overload/                 what an install copies
   .claude-plugin/plugin.json      name, version
   skills/task/SKILL.md            /overload:task, opens or resumes a task: an S, an L's spec, a plan or its items
@@ -22,6 +23,10 @@ server/                           the telemetry API, outside the install: schema
   tests/                          its tests
 docs/                             design and probes
 ```
+
+## Environment
+
+Development happens in the dev container of `.devcontainer/` (the README's *Development environment*): the repository lives only in its Docker volume, never on the host. A tool the work needs goes in its `Dockerfile`, not in the container by hand.
 
 ## Rules of the plugin
 

@@ -363,10 +363,21 @@ A **defect report**, where an agent met a rule of the plugin that failed: the ph
 
 Workflow Overload is maintained by one person and integrates by local merge, without pull requests: open an issue to report a bug or discuss a change before working on it. [CLAUDE.md](CLAUDE.md) holds the full rules; the essentials follow.
 
+### Development environment
+
+Development happens in the dev container of [`.devcontainer/`](.devcontainer): Ubuntu 24.04 as CI, with bash, git, python3, shellcheck, ssh and Claude Code. The repository lives only in a Docker volume: the container binds nothing of the host.
+
+1. Once per host: Docker, and VS Code with the *Dev Containers* extension (on Windows, opened from WSL). Load your GitHub key in the host's ssh agent: VS Code forwards it, the container holds no key.
+2. Run *Dev Containers: Clone Repository in Container Volume* with the repository's URL. VS Code clones it into a new volume, builds the image and opens it.
+3. In the container, `claude` asks for its login the first time.
+
+Named volumes keep across rebuilds Claude Code's config and login (`workflow-overload-claude-config`) and the admin client's token and state (`workflow-overload-admin-config`, `workflow-overload-admin-state`). Claude Code updates with the image: *Dev Containers: Rebuild Without Cache* takes a newer version. The repository's volume is the only copy of what is not pushed: push before removing it.
+
 ### Layout
 
 ```
 .claude-plugin/marketplace.json   the marketplace: one plugin, ./plugins/overload
+.devcontainer/                    the dev container, where development happens
 plugins/overload/                 what an install copies
   .claude-plugin/plugin.json      name, version
   skills/task/SKILL.md            /overload:task, opens or resumes a task: an S, an L's spec, a plan or its items
