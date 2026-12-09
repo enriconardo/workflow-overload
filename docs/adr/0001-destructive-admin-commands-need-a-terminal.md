@@ -11,7 +11,7 @@ A deny rule in `.claude/settings.json` matches the start of a command only: `pyt
 
 ## Decision
 
-`admin.py purge` and `admin.py block` refuse, and call nothing on the server, when stdin is not a terminal. The model's Bash has none, so a plain call, made by mistake or prompted by a report, fails. `purge` still requires `--yes`. The deny rules in `.claude/settings.json` stay, as a second layer.
+`admin.py purge` and `admin.py block` refuse, and call nothing on the server, when stdin is not a terminal. The model's Bash has none, so a plain call, made by mistake or prompted by a report, fails. `purge` and `block` still require `--yes`. The deny rules in `.claude/settings.json` stay, as a second layer.
 
 It is a guard, not a boundary. The model's Bash runs as the same user: it can get a pseudo-terminal (`python3 -c "import pty; ..."`, `script -qc`), and it can read the admin token and call the API without `admin.py`. That risk is accepted (the owner: "a"): the skills run only when the owner types them, the owner sees their commands, and the server holds only telemetry, which no user of the plugin depends on.
 
