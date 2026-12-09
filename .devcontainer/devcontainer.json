@@ -8,6 +8,9 @@
   // A volume has no host owner to align the uid with.
   "updateRemoteUserUID": false,
   "init": true,
+  // A fixed name rather than a random one: one environment of this repository
+  // runs per machine, and a rebuild replaces it.
+  "runArgs": ["--name", "workflow-overload"],
   // Fixed names, so that a rebuild finds them again: Claude Code's config and
   // login, the admin client's token and state (server/admin.py).
   "mounts": [
