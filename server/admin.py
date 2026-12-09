@@ -10,6 +10,10 @@ Commands:
   resolve <ids> --fixed-in <version> [--note <text>]
   runs --since <date> [--json]   per version: tokens and dollars per agent, model and phase,
                                  time per phase; --json, the run records themselves
+  runs --new                     the same for the runs not marked yet, then `new runs: <n>`
+                                 and `cursor: <value>` (none when n is 0)
+  runs --mark <cursor>           marks the runs up to the cursor the last --new printed as seen
+                                 (exactly one of --since, --new, --mark; --json with --since only)
   block <version> [--note <text>], with --yes
   purge --received <from> <to> | --install <id>, with --yes
 
@@ -30,6 +34,7 @@ terminal escapes taken out.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -303,16 +308,83 @@ def summarize(version, records):
     print()
 
 
-def runs(client, args):
-    found = clean(client.call("GET", "/v1/runs", {"since": args.since})["runs"])
-    if args.json:
-        print(json.dumps(found, indent=2, ensure_ascii=False))
-        return
+def print_runs(found):
     by_version = {}
     for run in found:
         by_version.setdefault(run["record"]["plugin_version"], []).append(run["record"])
     for version in sorted(by_version, key=version_key):
         summarize(version, by_version[version])
+
+
+def read_state(name):
+    """A state file's JSON, None when absent or unparseable."""
+    try:
+        with open(state_path(name)) as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def stored_cursor():
+    path = state_path("runs-cursor.json")
+    try:
+        with open(path) as f:
+            cursor = json.load(f)
+    except FileNotFoundError:
+        return None
+    except ValueError:
+        raise Failed(1, "%s: not JSON" % path)
+    if (not isinstance(cursor, dict) or not isinstance(cursor.get("received_at"), str)
+            or not isinstance(cursor.get("record_ids"), list)):
+        raise Failed(1, "%s: lacks received_at or record_ids" % path)
+    return cursor
+
+
+def runs_new(client):
+    cursor = stored_cursor()
+    query = {"since": cursor["received_at"]} if cursor else None
+    fetched = client.call("GET", "/v1/runs", query)["runs"]
+    seen = set(cursor["record_ids"]) if cursor else set()
+    new = [r for r in fetched
+           if not cursor or r["received_at"] > cursor["received_at"]
+           or (r["received_at"] == cursor["received_at"] and r["record_id"] not in seen)]
+    print_runs(clean(new))
+    print("new runs: %d" % len(new))
+    pending = state_path("runs-pending.json")
+    if not new:
+        if os.path.exists(pending):
+            os.remove(pending)
+        return
+    latest = max(r["received_at"] for r in new)
+    ids = sorted(r["record_id"] for r in fetched if r["received_at"] == latest)
+    digest = hashlib.sha256(",".join(ids).encode()).hexdigest()[:12]
+    value = "%s+%s" % (latest, digest)
+    save_json(pending, {"cursor": value, "received_at": latest, "record_ids": ids})
+    print("cursor: %s" % clean(value))
+
+
+def runs_mark(args):
+    pending = read_state("runs-pending.json")
+    if (not isinstance(pending, dict) or pending.get("cursor") != args.mark
+            or not isinstance(pending.get("received_at"), str)
+            or not isinstance(pending.get("record_ids"), list)):
+        raise Failed(2, "not the cursor the last runs --new printed")
+    save_json(state_path("runs-cursor.json"),
+              {"received_at": pending["received_at"], "record_ids": pending["record_ids"]})
+    os.remove(state_path("runs-pending.json"))
+    print("marked %s" % clean(args.mark))
+
+
+def runs(client, args):
+    if args.new:
+        return runs_new(client)
+    if args.mark is not None:
+        return runs_mark(args)
+    found = clean(client.call("GET", "/v1/runs", {"since": args.since})["runs"])
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+        return
+    print_runs(found)
 
 
 def block(client, args):
@@ -368,7 +440,10 @@ def parser():
     commands.choices["resolve"].add_argument("--note")
 
     one = commands.add_parser("runs", help="tokens, dollars and time per version")
-    one.add_argument("--since", required=True, metavar="DATE")
+    way = one.add_mutually_exclusive_group(required=True)
+    way.add_argument("--since", metavar="DATE")
+    way.add_argument("--new", action="store_true", help="the runs not marked yet")
+    way.add_argument("--mark", metavar="CURSOR", help="mark the last --new's runs as seen")
     one.add_argument("--json", action="store_true", help="the run records themselves")
     one.set_defaults(run=runs)
 
@@ -389,7 +464,10 @@ def parser():
 
 def main(argv=None):
     try:
-        args = parser().parse_args(argv)
+        top = parser()
+        args = top.parse_args(argv)
+        if args.command == "runs" and args.json and args.since is None:
+            top.error("runs: --json goes with --since only")
         if args.command == "purge" and not args.yes:
             raise Failed(2, "a purge deletes for good: run it again with --yes")
         if args.command == "block" and not args.yes:

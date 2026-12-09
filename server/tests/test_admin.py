@@ -1,6 +1,7 @@
 """Tests of admin.py against a real server in a thread, HOME in a temp dir."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -349,9 +350,234 @@ class Runs(AdminTest):
         self.assertEqual(len(runs), 2)
         self.assertEqual(runs[0]["record"], record)
 
-    def test_since_is_required(self):
-        code, _, _ = self.run_admin("runs")
-        self.assertEqual(code, 2)
+
+
+def cursor_value(received_at, record_ids):
+    """The cursor --new prints: its time, then a hash of its sorted ids."""
+    digest = hashlib.sha256(",".join(sorted(record_ids)).encode()).hexdigest()
+    return "%s+%s" % (received_at, digest[:12])
+
+
+T1 = "2026-11-01T08:00:00Z"
+T2 = "2026-11-02T09:30:15Z"
+T3 = "2026-11-03T10:00:00Z"
+
+
+class RunsCursor(AdminTest):
+    def add_at(self, at, **fields):
+        record = records.run(**fields)
+        self.assertTrue(self.app.store.add(record, at))
+        return record["record_id"]
+
+    def path(self, name):
+        return os.path.join(self.state_dir(), name)
+
+    def read_json(self, name):
+        with open(self.path(name)) as f:
+            return json.load(f)
+
+    def read_bytes(self, name):
+        with open(self.path(name), "rb") as f:
+            return f.read()
+
+    def new(self):
+        """runs --new: its output and the cursor it printed, None without one."""
+        out, _ = self.ok("runs", "--new")
+        found = re.findall(r"^cursor: (\S+)$", out, re.M)
+        self.assertLessEqual(len(found), 1, out)
+        return out, (found[0] if found else None)
+
+    def new_runs(self, out):
+        found = re.findall(r"^new runs: (\d+)$", out, re.M)
+        self.assertEqual(len(found), 1, out)
+        return int(found[0])
+
+    def mark(self, cursor):
+        out, _ = self.ok("runs", "--mark", cursor)
+        self.assertIn("marked %s" % cursor, out)
+
+    def refused_mark(self, cursor):
+        code, out, err = self.run_admin("runs", "--mark", cursor)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("not the cursor the last runs --new printed", err)
+        self.assertNotIn("marked", out)
+
+    def test_no_cursor_takes_every_run(self):
+        self.add_at(T1)
+        self.add_at(T1)
+        last = self.add_at(T2)
+        out, cursor = self.new()
+        self.assertIn("version 0.7.0: 3 runs", out)
+        self.assertEqual(self.new_runs(out), 3)
+        self.assertEqual(cursor, cursor_value(T2, [last]))
+        lines = out.splitlines()
+        self.assertLess(lines.index("new runs: 3"), lines.index("cursor: " + cursor))
+        self.assertLess(out.index("version 0.7.0"), out.index("new runs: 3"))
+        self.assertEqual(self.read_json("runs-pending.json"),
+                         {"cursor": cursor, "received_at": T2, "record_ids": [last]})
+
+    def test_after_mark_no_new_run(self):
+        self.add_at(T1)
+        self.add_at(T2)
+        _, cursor = self.new()
+        self.mark(cursor)
+        out, again = self.new()
+        self.assertEqual(self.new_runs(out), 0)
+        self.assertIsNone(again)
+        self.assertNotIn("cursor:", out)
+        self.assertNotIn("version 0.7.0", out)
+        self.assertFalse(os.path.exists(self.path("runs-pending.json")))
+
+    def test_after_mark_only_the_later_run(self):
+        self.add_at(T1)
+        self.add_at(T2)
+        _, cursor = self.new()
+        self.mark(cursor)
+        later = self.add_at(T3, plugin_version="0.7.1")
+        out, again = self.new()
+        self.assertIn("version 0.7.1: 1 runs", out)
+        self.assertNotIn("version 0.7.0", out)
+        self.assertEqual(self.new_runs(out), 1)
+        self.assertEqual(again, cursor_value(T3, [later]))
+
+    def test_runs_at_the_same_second_print_once(self):
+        seen = []
+        for version in ("0.7.0", "0.7.1", "0.7.2"):
+            seen.append(self.add_at(T2, plugin_version=version))
+            out, cursor = self.new()
+            with self.subTest(version=version):
+                self.assertEqual(self.new_runs(out), 1, out)
+                self.assertIn("version %s: 1 runs" % version, out)
+                self.assertEqual(re.findall(r"^version (\S+?):", out, re.M), [version])
+                self.assertEqual(cursor, cursor_value(T2, seen))
+            self.mark(cursor)
+            self.assertEqual(self.read_json("runs-cursor.json"),
+                             {"received_at": T2, "record_ids": sorted(seen)})
+
+    def test_new_asks_the_server_since_the_cursor(self):
+        self.add_at(T1)
+        self.add_at(T2)
+        fetch = mock.patch.object(self.app.store, "runs", wraps=self.app.store.runs)
+        runs = fetch.start()
+        self.addCleanup(fetch.stop)
+        _, cursor = self.new()
+        runs.assert_called_once_with(None)
+        self.mark(cursor)
+        runs.reset_mock()
+        later = self.add_at(T3)
+        out, _ = self.new()
+        runs.assert_called_once_with(T2)
+        self.assertEqual(self.new_runs(out), 1)
+        self.assertEqual(self.read_json("runs-pending.json")["record_ids"], [later])
+
+    def test_mark_writes_the_cursor_file(self):
+        self.add_at(T1)
+        ids = [self.add_at(T2), self.add_at(T2)]
+        out, cursor = self.new()
+        self.assertEqual(cursor, cursor_value(T2, ids))
+        out, _ = self.ok("runs", "--mark", cursor)
+        self.assertIn("marked %s" % cursor, out)
+        self.assertEqual(self.read_json("runs-cursor.json"),
+                         {"received_at": T2, "record_ids": sorted(ids)})
+        self.assertFalse(os.path.exists(self.path("runs-pending.json")))
+
+    def test_mark_with_a_changed_hash_is_refused(self):
+        self.add_at(T1)
+        _, first = self.new()
+        self.mark(first)
+        before = self.read_bytes("runs-cursor.json")
+        self.add_at(T2)
+        _, cursor = self.new()
+        changed = cursor[:-1] + ("0" if cursor[-1] != "0" else "1")
+        self.refused_mark(changed)
+        self.assertEqual(self.read_bytes("runs-cursor.json"), before)
+        self.mark(cursor)
+
+    def test_mark_with_an_earlier_cursor_of_the_same_second_is_refused(self):
+        self.add_at(T2)
+        _, earlier = self.new()
+        self.add_at(T2)
+        _, later = self.new()
+        self.assertNotEqual(earlier, later)
+        self.refused_mark(earlier)
+        self.assertFalse(os.path.exists(self.path("runs-cursor.json")))
+        self.mark(later)
+
+    def test_mark_with_no_new_before_is_refused(self):
+        self.add_at(T1)
+        self.refused_mark(cursor_value(T1, []))
+        self.assertFalse(os.path.exists(self.path("runs-cursor.json")))
+
+    def test_mark_after_no_new_run_is_refused(self):
+        self.add_at(T1)
+        _, cursor = self.new()
+        self.assertTrue(os.path.exists(self.path("runs-pending.json")))
+        self.app.store.purge_received("2000-01-01", "2100-01-01")
+        out, none = self.new()
+        self.assertEqual(self.new_runs(out), 0)
+        self.assertIsNone(none)
+        self.assertFalse(os.path.exists(self.path("runs-pending.json")))
+        self.refused_mark(cursor)
+        self.assertFalse(os.path.exists(self.path("runs-cursor.json")))
+
+    def test_mark_with_a_pending_file_that_is_not_json_is_refused(self):
+        self.add_at(T1)
+        _, cursor = self.new()
+        with open(self.path("runs-pending.json"), "w") as f:
+            f.write("{not json")
+        self.refused_mark(cursor)
+        self.assertFalse(os.path.exists(self.path("runs-cursor.json")))
+
+    def test_a_cursor_file_that_does_not_parse_fails_naming_it(self):
+        self.add_at(T1)
+        for content in ("{not json", json.dumps({"received_at": T1})):
+            with self.subTest(content=content):
+                os.makedirs(self.state_dir(), exist_ok=True)
+                with open(self.path("runs-cursor.json"), "w") as f:
+                    f.write(content)
+                code, out, err = self.run_admin("runs", "--new")
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("runs-cursor.json", err)
+                self.assertNotIn("new runs:", out)
+
+    def test_cursor_files_go_in_the_servers_folder_mode_700(self):
+        self.add_at(T1)
+        _, cursor = self.new()
+        self.assertEqual(self.state_files("runs-pending.json"),
+                         [self.path("runs-pending.json")])
+        self.mark(cursor)
+        self.assertEqual(self.state_files("runs-cursor.json"),
+                         [self.path("runs-cursor.json")])
+        self.assertEqual(os.listdir(self.base_dir()), ["127.0.0.1:%d" % self.port])
+        for folder in (self.base_dir(), self.state_dir()):
+            with self.subTest(folder=folder):
+                self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+
+
+class RunsSelectors(AdminTest):
+    def refused(self, *argv):
+        self.app.refuse("malformed")
+        code, out, err = self.run_admin("runs", *argv)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(self.state_files("refusals.json"), [])
+        return err
+
+    def test_none_of_the_selectors_is_refused(self):
+        self.refused()
+
+    def test_two_selectors_are_refused(self):
+        for argv in (("--since", "2026-12-01", "--new"),
+                     ("--new", "--mark", cursor_value(T1, [])),
+                     ("--since", "2026-12-01", "--mark", cursor_value(T1, []))):
+            with self.subTest(argv=argv):
+                self.refused(*argv)
+
+    def test_json_goes_with_since_only(self):
+        for argv in (("--json", "--new"), ("--json", "--mark", cursor_value(T1, []))):
+            with self.subTest(argv=argv):
+                err = self.refused(*argv)
+                # Named in the message, not only in the usage line's [--json].
+                self.assertRegex(err, r"(?<![\[\w-])--json(?!\])")
 
 
 class Block(AdminTest):
