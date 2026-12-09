@@ -1,0 +1,12 @@
+version = 1
+check = shellcheck -x plugins/overload/scripts/*.sh tests/*.sh server/*.sh && bash tests/run.sh && python3 -m unittest discover -s tests && python3 -m unittest discover -s server && for f in .claude-plugin/marketplace.json plugins/overload/.claude-plugin/plugin.json plugins/overload/hooks/hooks.json; do python3 -m json.tool "$f" >/dev/null || exit 1; done
+check_integrate =
+run_tests =
+run_integrate_tests =
+main = main
+integrate = merge
+rules = CLAUDE.md, docs/adr/
+backlog = .workflow/backlog.md
+tests_glob = **/__tests__/**, **/*.test.*, **/*.spec.*, **/test_*.py, **/*_test.py, **/*_test.go
+integrate_tests_glob =
+telemetry = false
