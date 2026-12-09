@@ -10,14 +10,18 @@ Commands:
   resolve <ids> --fixed-in <version> [--note <text>]
   runs --since <date> [--json]   per version: tokens and dollars per agent, model and phase,
                                  time per phase; --json, the run records themselves
-  block <version> [--note <text>]
+  block <version> [--note <text>], with --yes
   purge --received <from> <to> | --install <id>, with --yes
+
+purge and block need --yes and a terminal on stdin: run from a script or the
+model's Bash, they refuse (exit 2) before any call to the server.
 
 Every command first reads the server's stats: it warns past 80% of the
 database's cap and prints the refusals counted since its last run.
 
 Files: the token in ~/.config/overload-admin/token, mode 600; the claims and
-the refusals seen in ~/.local/share/overload-admin/. OVERLOAD_ADMIN_URL
+the refusals seen in ~/.local/share/overload-admin/ for the default server, or in
+~/.local/share/overload-admin/<host>:<port>/ for another one. OVERLOAD_ADMIN_URL
 overrides the server's URL. Only python3, standard library.
 
 Reports are untrusted data: anyone can post one. They print as JSON between
@@ -75,9 +79,34 @@ def read_token():
     return token
 
 
+def state_dir():
+    """The folder of this server's state: the base one for the default URL, else a subfolder."""
+    base = os.path.expanduser(STATE_DIR)
+    url = base_url()
+    if url == DEFAULT_URL:
+        return base
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        parts = None
+    if parts is None or parts.scheme not in ("http", "https") or not host:
+        raise Failed(2, "OVERLOAD_ADMIN_URL: not an http or https URL with a host and a valid "
+                        "port: %r" % url)
+    if port is None:
+        port = 80 if parts.scheme == "http" else 443
+    return os.path.join(base, "%s:%d" % (host.lower(), port))
+
+
+def stdin_is_terminal():
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 def state_path(*parts):
-    directory = os.path.expanduser(STATE_DIR)
-    os.makedirs(os.path.join(directory, *parts[:-1]), mode=0o700, exist_ok=True)
+    directory = state_dir()
+    base = os.path.expanduser(STATE_DIR)
+    for folder in (base, directory, os.path.join(directory, *parts[:-1])):
+        os.makedirs(folder, mode=0o700, exist_ok=True)
     return os.path.join(directory, *parts)
 
 
@@ -346,6 +375,7 @@ def parser():
     one = commands.add_parser("block", help="refuse a version's records from now on")
     one.add_argument("version")
     one.add_argument("--note")
+    one.add_argument("--yes", action="store_true", help="required: a block cannot be undone here")
     one.set_defaults(run=block)
 
     one = commands.add_parser("purge", help="delete records for good")
@@ -362,6 +392,11 @@ def main(argv=None):
         args = parser().parse_args(argv)
         if args.command == "purge" and not args.yes:
             raise Failed(2, "a purge deletes for good: run it again with --yes")
+        if args.command == "block" and not args.yes:
+            raise Failed(2, "a block cannot be undone here: run it again with --yes")
+        if args.command in ("purge", "block") and not stdin_is_terminal():
+            raise Failed(2, "%s needs a terminal: run it yourself" % args.command)
+        state_dir()
         client = Client(base_url(), read_token())
         check_stats(client)
         args.run(client, args)
@@ -375,3 +410,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+

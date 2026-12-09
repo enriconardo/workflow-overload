@@ -30,7 +30,8 @@ class AdminTest(unittest.TestCase):
         self.httpd = server.make_server(self.app, "127.0.0.1", 0)
         thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         thread.start()
-        url = "http://127.0.0.1:%d" % self.httpd.server_address[1]
+        self.port = self.httpd.server_address[1]
+        url = "http://127.0.0.1:%d" % self.port
         env = mock.patch.dict(os.environ, {"HOME": self.home, "OVERLOAD_ADMIN_URL": url})
         env.start()
         self.addCleanup(env.stop)
@@ -66,8 +67,24 @@ class AdminTest(unittest.TestCase):
         filters = {"status": status} if status else {}
         return [r["id"] for r in self.app.store.reports(filters)]
 
-    def state_dir(self):
+    def base_dir(self):
         return os.path.join(self.home, ".local", "share", "overload-admin")
+
+    def state_dir(self):
+        return os.path.join(self.base_dir(), "127.0.0.1:%d" % self.port)
+
+    def terminal(self, answer):
+        """Patches the terminal check of purge and block for the rest of the test."""
+        patch = mock.patch.object(admin, "stdin_is_terminal", return_value=answer)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def state_files(self, name):
+        """Every file or folder called name under ~/.local/share."""
+        found = []
+        for root, dirs, files in os.walk(os.path.join(self.home, ".local", "share")):
+            found += [os.path.join(root, f) for f in dirs + files if f == name]
+        return found
 
 
 class Token(AdminTest):
@@ -109,6 +126,12 @@ class Stats(AdminTest):
         self.assertIn("2026-12-10 malformed 1", err)
         self.assertIn("2026-12-10 rate_ip 1", err)
 
+    def test_refusals_are_kept_in_the_servers_folder(self):
+        self.app.refuse("malformed")
+        self.ok("reports")
+        self.assertEqual(self.state_files("refusals.json"),
+                         [os.path.join(self.state_dir(), "refusals.json")])
+
     def test_no_warning_below_80_percent(self):
         _, err = self.ok("reports")
         self.assertNotIn("cap", err)
@@ -138,6 +161,7 @@ class Reports(AdminTest):
         self.assertEqual(sorted(self.fenced(out)), self.report_ids())
         self.assertEqual(self.report_ids("taken"), self.report_ids())
         saved = os.path.join(self.state_dir(), "claims", claim_id + ".json")
+        self.assertTrue(os.path.isfile(saved), self.state_files(claim_id + ".json"))
         with open(saved) as f:
             self.assertEqual(json.load(f)["claim_id"], claim_id)
         again, _ = self.ok("claim", claim_id)
@@ -211,6 +235,79 @@ class Reports(AdminTest):
         self.assertIn("fixed_in", err)
 
 
+class StateFolder(AdminTest):
+    default = "https://overload.enriconardo.com"
+
+    def state_dir_for(self, url):
+        with mock.patch.dict(os.environ):
+            if url is None:
+                del os.environ["OVERLOAD_ADMIN_URL"]
+            else:
+                os.environ["OVERLOAD_ADMIN_URL"] = url
+            return admin.state_dir()
+
+    def test_the_default_url_keeps_the_base_folder(self):
+        for url in (None, "", self.default, self.default + "/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.state_dir_for(url), self.base_dir())
+
+    def test_another_server_gets_its_host_and_port(self):
+        self.assertEqual(self.state_dir_for("http://localhost:8081"),
+                         os.path.join(self.base_dir(), "localhost:8081"))
+        self.assertEqual(self.state_dir_for("https://Example.org"),
+                         os.path.join(self.base_dir(), "example.org:443"))
+        self.assertEqual(self.state_dir_for("http://Example.org/some/path"),
+                         os.path.join(self.base_dir(), "example.org:80"))
+
+    def test_an_ipv6_host_prints_without_brackets(self):
+        self.assertEqual(self.state_dir_for("http://[::1]:8081"),
+                         os.path.join(self.base_dir(), "::1:8081"))
+
+    def test_a_port_that_does_not_parse_is_refused(self):
+        os.environ["OVERLOAD_ADMIN_URL"] = "http://localhost:notaport"
+        try:
+            code, out, err = self.run_admin("reports")
+        except Exception as e:  # an exception is no refusal
+            self.fail("not refused, raised %r" % e)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("OVERLOAD_ADMIN_URL", err)
+
+    def test_another_scheme_or_no_host_is_refused(self):
+        for url in ("ftp://host:21", "http://:8081"):
+            with self.subTest(url=url):
+                os.environ["OVERLOAD_ADMIN_URL"] = url
+                try:
+                    code, out, err = self.run_admin("reports")
+                except Exception as e:  # an exception is no refusal
+                    self.fail("not refused, raised %r" % e)
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("OVERLOAD_ADMIN_URL", err)
+
+    def test_state_files_go_in_the_servers_folder_mode_700(self):
+        self.app.refuse("malformed")
+        self.add(records.defect())
+        out, _ = self.ok("claim")
+        claim_id = re.search(r"claim ([0-9a-f-]{36})", out).group(1)
+        self.assertEqual(os.listdir(self.base_dir()), ["127.0.0.1:%d" % self.port])
+        self.assertTrue(os.path.isfile(os.path.join(self.state_dir(), "refusals.json")))
+        self.assertTrue(os.path.isfile(
+            os.path.join(self.state_dir(), "claims", claim_id + ".json")))
+        for folder in (self.base_dir(), self.state_dir()):
+            with self.subTest(folder=folder):
+                self.assertEqual(os.stat(folder).st_mode & 0o777, 0o700)
+
+
+class Terminal(unittest.TestCase):
+    def test_stdin_is_terminal(self):
+        class Tty(io.StringIO):
+            def isatty(self):
+                return True
+
+        for stdin, expected in ((Tty(), True), (io.StringIO(), False), (None, False)):
+            with self.subTest(stdin=stdin), mock.patch("sys.stdin", stdin):
+                self.assertIs(admin.stdin_is_terminal(), expected)
+
+
 class Runs(AdminTest):
     def test_tokens_cost_and_time_per_version(self):
         self.add(records.run())
@@ -258,12 +355,69 @@ class Runs(AdminTest):
 
 
 class Block(AdminTest):
+    def setUp(self):
+        super().setUp()
+        self.terminal(True)
+
     def test_block(self):
-        self.ok("block", "0.7.0", "--note", "wrong tokens")
+        self.ok("block", "0.7.0", "--note", "wrong tokens", "--yes")
         self.assertTrue(self.app.store.is_blocked("0.7.0"))
+
+    def test_refused_without_yes(self):
+        for terminal in (True, False):
+            with self.subTest(terminal=terminal), \
+                    mock.patch.object(admin, "stdin_is_terminal", return_value=terminal):
+                code, _, err = self.run_admin("block", "0.7.0")
+                self.assertEqual(code, 2)
+                self.assertIn("a block cannot be undone here: run it again with --yes", err)
+                self.assertNotIn("needs a terminal", err)
+                self.assertFalse(self.app.store.is_blocked("0.7.0"))
+
+
+class NoTerminal(AdminTest):
+    def setUp(self):
+        super().setUp()
+        self.terminal(False)
+
+    def test_purge_is_refused_and_calls_nothing(self):
+        self.app.refuse("malformed")
+        self.add(records.run())
+        code, _, err = self.run_admin("purge", "--received", "2026-12-01", "2026-12-31", "--yes")
+        self.assertEqual(code, 2)
+        self.assertIn("purge needs a terminal: run it yourself", err)
+        self.assertEqual(len(self.app.store.runs(None)), 1)
+        self.assertEqual(self.state_files("refusals.json"), [])
+
+    def test_block_is_refused_and_calls_nothing(self):
+        self.app.refuse("malformed")
+        code, _, err = self.run_admin("block", "0.7.0", "--yes")
+        self.assertEqual(code, 2)
+        self.assertIn("block needs a terminal: run it yourself", err)
+        self.assertFalse(self.app.store.is_blocked("0.7.0"))
+        self.assertEqual(self.state_files("refusals.json"), [])
+
+    def test_checked_before_the_token(self):
+        os.remove(os.path.join(self.home, ".config", "overload-admin", "token"))
+        for argv in (("purge", "--received", "2026-12-01", "2026-12-31", "--yes"),
+                     ("block", "0.7.0", "--yes")):
+            with self.subTest(command=argv[0]):
+                code, _, err = self.run_admin(*argv)
+                self.assertEqual(code, 2)
+                self.assertIn("%s needs a terminal" % argv[0], err)
+                self.assertNotIn(".config/overload-admin/token", err)
+
+    def test_purge_without_yes_names_yes_first(self):
+        code, _, err = self.run_admin("purge", "--received", "2026-12-01", "2026-12-31")
+        self.assertEqual(code, 2)
+        self.assertIn("a purge deletes for good: run it again with --yes", err)
+        self.assertNotIn("needs a terminal", err)
 
 
 class Purge(AdminTest):
+    def setUp(self):
+        super().setUp()
+        self.terminal(True)
+
     def test_refused_without_yes(self):
         self.add(records.run())
         code, _, err = self.run_admin("purge", "--received", "2026-12-01", "2026-12-31")
