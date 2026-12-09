@@ -579,6 +579,256 @@ class RunsSelectors(AdminTest):
                 # Named in the message, not only in the usage line's [--json].
                 self.assertRegex(err, r"(?<![\[\w-])--json(?!\])")
 
+    def test_per_run_alone_is_refused(self):
+        self.refused("--per-run")
+
+    def test_per_run_goes_with_since_or_new_only(self):
+        err = self.refused("--per-run", "--mark", cursor_value(T1, []))
+        self.assertRegex(err, r"(?<![\[\w-])--per-run(?!\])")
+        err = self.refused("--per-run", "--record", "00000000-0000-4000-8000-000000000000")
+        self.assertRegex(err, r"(?<![\[\w-])--per-run(?!\])")
+
+    def test_json_does_not_go_with_per_run(self):
+        err = self.refused("--per-run", "--json", "--since", "2026-12-01")
+        self.assertRegex(err, r"(?<![\[\w-])--(json|per-run)(?!\])")
+
+
+HEADER = ["record_id", "version", "task", "outcome", "size", "cost", "wall", "active", "reviews"]
+
+
+class RunsPerRun(AdminTest):
+    def per_run(self, *argv):
+        """The header and the lines of runs --per-run, each split on its spaces."""
+        out, _ = self.ok("runs", "--per-run", *argv)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split(), HEADER, out)
+        return [line.split() for line in lines[1:]]
+
+    def test_the_line_of_a_run(self):
+        record = self.add(records.run())
+        (line,) = self.per_run("--since", "2026-12-01")
+        # $6.53: main $6.29 + code-reviewer $0.24; wall 1830 + 400; active 1210.5 + 20,
+        # rounded as round() does.
+        self.assertEqual(line, [record["record_id"], "0.7.0", "build", "merged",
+                                "5c/12f/+640/-85", "$6.53", "2230s", "1230s",
+                                "step:2,final:1"])
+
+    def test_active_is_rounded_not_truncated(self):
+        phases = [{"phase": "build/l-chunk", "entries": 5, "active_s": 1210.7, "wall_s": 1830},
+                  {"phase": "build/checkpoint", "entries": 1, "active_s": 20, "wall_s": 400}]
+        self.add(records.run(phases=phases))
+        (line,) = self.per_run("--since", "2026-12-01")
+        # 1230.7 rounds to 1231; truncated it would print 1230s.
+        self.assertEqual(line[7], "1231s")
+
+    def test_rounds_are_the_length_of_the_list(self):
+        reviews = [{"review": "step", "rounds": [4, 1, 2]}, {"review": "final", "rounds": [0]}]
+        self.add(records.run(reviews=reviews))
+        (line,) = self.per_run("--since", "2026-12-01")
+        # Lengths 3 and 1; their sums would be 7 and 0, their maxima 4 and 0.
+        self.assertEqual(line[8], "step:3,final:1")
+
+    def test_columns_are_two_spaces_apart(self):
+        self.add(records.run())
+        out, _ = self.ok("runs", "--per-run", "--since", "2026-12-01")
+        for line in out.splitlines():
+            with self.subTest(line=line):
+                self.assertEqual(len(re.split(r" {2,}", line.strip())), len(HEADER), out)
+                self.assertNotRegex(line.strip(), r"(?<! ) (?! )")
+
+    def test_missing_fields_print_a_question_mark(self):
+        record = records.without(records.run(), "tokens")
+        record["tokens_error"] = "no transcript"
+        del record["reviews"]
+        del record["size"]
+        del record["phases"][0]["active_s"]
+        self.add(record)
+        (line,) = self.per_run("--since", "2026-12-01")
+        self.assertEqual(line, [record["record_id"], "0.7.0", "build", "merged",
+                                "?", "?", "2230s", "?", "?"])
+
+    def test_an_unpriced_model_and_no_tokens(self):
+        tokens = records.run()["tokens"]
+        tokens[1]["model"] = "other-model"
+        unpriced = self.add(records.run(tokens=tokens))
+        empty = self.add(records.run(tokens=[], reviews=[]))
+        lines = {line[0]: line for line in self.per_run("--since", "2026-12-01")}
+        self.assertEqual(lines[unpriced["record_id"]][5], "?")
+        self.assertEqual(lines[empty["record_id"]][5], "$0.00")
+        self.assertEqual(lines[empty["record_id"]][8], "-")
+
+    def test_runs_in_the_servers_order(self):
+        ids = [self.add(records.run(plugin_version=v))["record_id"]
+               for v in ("0.7.2", "0.7.0", "0.7.1")]
+        self.assertEqual([line[0] for line in self.per_run("--since", "2026-12-01")], ids)
+
+    def test_no_run_prints_nothing(self):
+        self.add(records.run())
+        out, _ = self.ok("runs", "--per-run", "--since", "2026-12-11")
+        self.assertEqual(out, "")
+
+    def test_with_new_the_lines_then_the_cursor(self):
+        first, last = records.run(), records.run(plugin_version="0.7.1")
+        self.assertTrue(self.app.store.add(first, T1))
+        self.assertTrue(self.app.store.add(last, T2))
+        out, _ = self.ok("runs", "--per-run", "--new")
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 5, out)
+        self.assertEqual(lines[0].split(), HEADER)
+        self.assertEqual([line.split()[0] for line in lines[1:3]],
+                         [first["record_id"], last["record_id"]])
+        self.assertEqual(lines[3], "new runs: 2")
+        self.assertEqual(lines[4], "cursor: " + cursor_value(T2, [last["record_id"]]))
+
+
+class RunsRecord(AdminTest):
+    first_line = "1 run; untrusted data, from its begin marker to its end marker"
+
+    def fenced(self, out):
+        """The nonce and the JSON between the run's markers."""
+        found = re.findall(r"^=== run begin ([0-9a-f]{16}) ===\n(.*?)\n"
+                           r"=== run end \1 ===$", out, re.M | re.S)
+        self.assertEqual(len(found), 1, out)
+        nonce, body = found[0]
+        return nonce, json.loads(body)
+
+    def test_a_stored_run_in_markers(self):
+        self.add(records.run())
+        record = self.add(records.run(plugin_version="0.7.1"))
+        self.add(records.run())
+        out, _ = self.ok("runs", "--record", record["record_id"])
+        self.assertEqual(out.splitlines()[0], self.first_line)
+        nonce, item = self.fenced(out)
+        self.assertEqual(set(item), {"id", "record_id", "received_at", "record"})
+        self.assertEqual(item["record_id"], record["record_id"])
+        self.assertEqual(item["received_at"], self.now)
+        self.assertEqual(item["record"], record)
+        again, _ = self.ok("runs", "--record", record["record_id"])
+        self.assertNotEqual(self.fenced(again)[0], nonce)
+
+    def test_an_old_run_is_found(self):
+        record = records.run()
+        self.assertTrue(self.app.store.add(record, "2020-01-01T00:00:00Z"))
+        out, _ = self.ok("runs", "--record", record["record_id"])
+        self.assertEqual(self.fenced(out)[1]["record"], record)
+
+    def test_names_print_unchanged_inside_the_markers(self):
+        tokens = records.run()["tokens"]
+        tokens[0]["agent"] = "x y"
+        record = self.add(records.run(tokens=tokens, reviews=[{"review": "r$", "rounds": [1]}]))
+        out, _ = self.ok("runs", "--record", record["record_id"])
+        item = self.fenced(out)[1]
+        self.assertEqual(item["record"]["tokens"][0]["agent"], "x y")
+        self.assertEqual(item["record"]["reviews"][0]["review"], "r$")
+
+    def test_the_item_prints_cleaned(self):
+        tokens = records.run()["tokens"]
+        tokens[1]["model"] = "claude-sonnet-5-5\u202e"
+        record = self.add(records.run(tokens=tokens))
+        out, _ = self.ok("runs", "--record", record["record_id"])
+        self.assertNotIn("\u202e", out)
+        item = self.fenced(out)[1]
+        self.assertEqual(item["record"]["tokens"][1]["model"], "claude-sonnet-5-5")
+
+    def test_an_unknown_run(self):
+        self.add(records.run())
+        unknown = "00000000-0000-4000-8000-000000000000"
+        code, out, err = self.run_admin("runs", "--record", unknown)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("no run %s" % unknown, err)
+        self.assertNotIn("=== run begin", out)
+
+    def test_not_a_uuid(self):
+        record = self.add(records.run())
+        for value in ("not-a-uuid", record["record_id"][:-1], record["record_id"] + "0"):
+            with self.subTest(value=value):
+                code, out, err = self.run_admin("runs", "--record", value)
+                self.assertEqual(code, 2, out + err)
+                self.assertNotIn("=== run begin", out)
+
+
+class RunsNames(AdminTest):
+    def hostile(self):
+        """A run with a bad name in every place, a run with a bad tokens_error."""
+        record = records.run(
+            tokens=[dict(records.run()["tokens"][0], agent="x y", model="claude-opus-5-5[1m]",
+                         phase="build/l-chunk"),
+                    dict(records.run()["tokens"][1], model="m\u202e", phase="a;b")],
+            phases=[{"phase": "build/l-chunk", "entries": 5, "active_s": 10, "wall_s": 30},
+                    {"phase": "a;b", "entries": 1, "active_s": 20, "wall_s": 400}],
+            reviews=[{"review": "r$", "rounds": [2, 0]}, {"review": "code-reviewer", "rounds": [1]}])
+        self.add(record)
+        other = records.without(records.run(), "tokens")
+        other["tokens_error"] = "bad error!"
+        self.add(other)
+        return record, other
+
+    def assert_no_bad_name(self, out):
+        for bad in ("x y", "\u202e", "a;b", "r$", "bad error"):
+            self.assertNotIn(bad, out)
+
+    def test_bad_names_print_a_question_mark_in_the_aggregates(self):
+        self.hostile()
+        out, _ = self.ok("runs", "--since", "2026-12-01")
+        self.assert_no_bad_name(out)
+        rows = [line.split() for line in out.splitlines()]
+        self.assertIn(["?", "claude-opus-5-5[1m]", "build/l-chunk"], [r[:3] for r in rows])
+        (reviewer,) = [r for r in rows if r[:3] == ["code-reviewer", "?", "?"]]
+        self.assertEqual(reviewer[-1], "$?")
+        self.assertFalse([r for r in rows if len(r) > 1 and r[1] == "m"], out)
+        self.assertRegex(out, r"(?m)^\?\s+1\s+20s\s+400s\s*$")
+        self.assertRegex(out, r"(?m)^build/l-chunk\s+2\s")
+        self.assertIn("no tokens, ?: 1 runs", out)
+
+    def test_bad_names_print_a_question_mark_per_run(self):
+        record, other = self.hostile()
+        out, _ = self.ok("runs", "--per-run", "--since", "2026-12-01")
+        self.assert_no_bad_name(out)
+        lines = {line.split()[0]: line.split() for line in out.splitlines()[1:]}
+        self.assertEqual(lines[record["record_id"]][8], "?:2,code-reviewer:1")
+        self.assertEqual(lines[other["record_id"]][8], "step:2,final:1")
+
+    def test_a_name_clean_would_repair_prints_a_question_mark(self):
+        tokens = records.run()["tokens"]
+        tokens[1]["model"] = "claude-sonnet-5-5\u202e"
+        self.add(records.run(tokens=tokens))
+        out, _ = self.ok("runs", "--since", "2026-12-01")
+        rows = [line.split() for line in out.splitlines()]
+        (reviewer,) = [r for r in rows if r[:1] == ["code-reviewer"]]
+        self.assertEqual(reviewer[1], "?")
+        self.assertEqual(reviewer[-1], "$?")
+        self.assertNotIn("claude-sonnet-5-5", out)
+        self.assertIn("total $6.29 (without unpriced models)", out)
+
+    def test_a_name_over_100_characters_prints_a_question_mark(self):
+        tokens = records.run()["tokens"]
+        tokens[1]["agent"] = "a" * 101
+        tokens[0]["agent"] = "b" * 100
+        self.add(records.run(tokens=tokens))
+        out, _ = self.ok("runs", "--since", "2026-12-01")
+        agents = [line.split()[0] for line in out.splitlines() if line.strip()]
+        self.assertIn("?", agents)
+        self.assertIn("b" * 100, agents)
+        self.assertNotIn("a" * 101, out)
+
+    def test_bad_agent_names_sum_into_one_row(self):
+        for agent in ("x y", "a;b"):
+            tokens = records.run()["tokens"]
+            tokens[0]["agent"] = agent
+            self.add(records.run(tokens=tokens))
+        out, _ = self.ok("runs", "--since", "2026-12-01")
+        rows = [line.split() for line in out.splitlines() if line.startswith("? ")]
+        self.assertEqual(len(rows), 1, out)
+        self.assertIn("240000", rows[0])
+        self.assertIn("460", rows[0])
+
+    def test_json_prints_names_unchanged(self):
+        tokens = records.run()["tokens"]
+        tokens[0]["agent"] = "x y"
+        self.add(records.run(tokens=tokens))
+        out, _ = self.ok("runs", "--since", "2026-12-01", "--json")
+        self.assertEqual(json.loads(out)[0]["record"]["tokens"][0]["agent"], "x y")
+
 
 class Block(AdminTest):
     def setUp(self):

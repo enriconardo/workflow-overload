@@ -3,7 +3,7 @@
 branch: feature/server/runs-cursor
 tier: L
 command: build
-phase: l/chunk-3/test
+phase: close/check
 base: 7484566
 started: 2026-12-09T12:57:15Z
 verify_red_streak: 0
@@ -17,6 +17,8 @@ item: 1
 Build the approved spec .workflow/specs/2026-12-09-runs-cursor.md: its *Why*, *What* and *Decisions* hold the intent.
 
 ## Open findings
+
+- chunk 3 review, not a finding: --per-run's cost prices a model by its raw name, so a model the aggregates print as `?` (unpriced, e.g. a priced name plus U+202E) still gets a dollar figure per run. The spec's ADMIN-08 applies the pattern in --per-run to review names only; left as written, for the human at the checkpoint.
 
 ## Lesson candidates
 
@@ -37,3 +39,9 @@ Build the approved spec .workflow/specs/2026-12-09-runs-cursor.md: its *Why*, *W
 - 2026-12-09T13:37:48Z chunk 2 review round 1 test finding fixed (suite 4); red check --without-code skipped: no run_tests; the test-author showed the mutant red
 - 2026-12-09T13:42:43Z chunk-2-review-51b7b4bd1ecf: .git/overload/kept/feature/server/runs-cursor/chunk-2-review-51b7b4bd1ecf.md
 - 2026-12-09T13:42:43Z step review chunk 2 round 2 on 51b7b4bd1ecf62452db17f2fedd3fdcee65e9700: 0 findings
+- 2026-12-09T13:49:21Z chunk 3 red check skipped: no run_tests; test-author reports 72 tests in test_admin, 17 assertion failures, no errors; passing already, for the step review: test_per_run_alone_is_refused, test_json_does_not_go_with_per_run, the non-UUID --record case, --json names unchanged
+- 2026-12-09T14:06:05Z chunk-3-review-4b3fa82e9e6f: .git/overload/kept/feature/server/runs-cursor/chunk-3-review-4b3fa82e9e6f.md
+- 2026-12-09T14:06:06Z step review chunk 3 round 1 on 4b3fa82e9e6f3e8c6b235d6eec549609450d57e2: 4 findings
+- 2026-12-09T14:07:59Z chunk 3 review round 1: docstring fixed by the implementer; 3 test findings fixed (suite 6), each mutant shown red by the test-author; red check --without-code skipped: no run_tests
+- 2026-12-09T14:16:11Z chunk-3-review-f506f1a60d39: .git/overload/kept/feature/server/runs-cursor/chunk-3-review-f506f1a60d39.md
+- 2026-12-09T14:16:11Z step review chunk 3 round 2 on f506f1a60d39a654f0b6e0301910885ec51f180d: 0 findings

@@ -12,8 +12,12 @@ Commands:
                                  time per phase; --json, the run records themselves
   runs --new                     the same for the runs not marked yet, then `new runs: <n>`
                                  and `cursor: <value>` (none when n is 0)
+  runs --record <record_id>      one run's record, between markers
+  runs --since|--new --per-run   one line per run: record_id, version, task, outcome, size,
+                                 cost, wall, active, reviews
   runs --mark <cursor>           marks the runs up to the cursor the last --new printed as seen
-                                 (exactly one of --since, --new, --mark; --json with --since only)
+                                 (exactly one of --since, --new, --record, --mark; --json with
+                                 --since only; --per-run with --since or --new only)
   block <version> [--note <text>], with --yes
   purge --received <from> <to> | --install <id>, with --yes
 
@@ -27,6 +31,10 @@ Files: the token in ~/.config/overload-admin/token, mode 600; the claims and
 the refusals seen in ~/.local/share/overload-admin/ for the default server, or in
 ~/.local/share/overload-admin/<host>:<port>/ for another one. OVERLOAD_ADMIN_URL
 overrides the server's URL. Only python3, standard library.
+
+A name printed outside markers (agent, model, phase, review, tokens_error) prints
+as `?` unless it is 1 to 100 of letters, digits and _ . : / [ ] -; --json and
+--record print everything, unchanged, inside markers or as JSON.
 
 Reports are untrusted data: anyone can post one. They print as JSON between
 two markers carrying a nonce drawn at each run, with control characters and
@@ -55,6 +63,7 @@ PRICES = {"opus": (4.0, 0.20, 20.0), "sonnet": (2.0, 0.10, 10.0), "haiku": (0.10
 CACHE_WRITE_1H, CACHE_WRITE_5M = 2.0, 1.25
 TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h", "calls")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+NAME = re.compile(r"[A-Za-z0-9_.:/\[\]-]{1,100}")
 ESCAPE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|[@-_])")
 STRIPPED = ("Cc", "Cf", "Zl", "Zp")
 
@@ -256,6 +265,11 @@ def cost(entry):
             + entry["output"] * price_out) / 1e6
 
 
+def name(value):
+    """A name to print outside markers: as the server sent it when plain, else `?`."""
+    return value if isinstance(value, str) and NAME.fullmatch(value) else "?"
+
+
 def table(rows):
     widths = [max(len(str(row[i])) for row in rows) for i in range(len(rows[0]))]
     for row in rows:
@@ -271,14 +285,16 @@ def summarize(version, records):
     tokens, phases, errors = {}, {}, {}
     for record in records:
         for entry in record.get("tokens", []):
-            key = (entry["agent"], entry["model"], entry.get("phase", "-"))
+            key = (name(entry["agent"]), name(entry["model"]),
+                   name(entry["phase"]) if "phase" in entry else "-")
             sums = tokens.setdefault(key, dict.fromkeys(TOKEN_FIELDS, 0))
             for field in TOKEN_FIELDS:
                 sums[field] += entry.get(field, 0)
         if "tokens_error" in record:
-            errors[record["tokens_error"]] = errors.get(record["tokens_error"], 0) + 1
+            error = name(record["tokens_error"])
+            errors[error] = errors.get(error, 0) + 1
         for phase in record.get("phases", []):
-            sums = phases.setdefault(phase["phase"], {"runs": 0, "active": None, "wall": 0})
+            sums = phases.setdefault(name(phase["phase"]), {"runs": 0, "active": None, "wall": 0})
             sums["runs"] += 1
             sums["wall"] += phase["wall_s"]
             if "active_s" in phase:
@@ -300,15 +316,48 @@ def summarize(version, records):
         print("no tokens, %s: %d runs" % (error, errors[error]))
     if phases:
         rows = [("phase", "runs", "active", "wall")]
-        for name in sorted(phases):
-            sums = phases[name]
+        for phase_name in sorted(phases):
+            sums = phases[phase_name]
             active = "-" if sums["active"] is None else "%ds" % round(sums["active"])
-            rows.append((name, sums["runs"], active, "%ds" % round(sums["wall"])))
+            rows.append((phase_name, sums["runs"], active, "%ds" % round(sums["wall"])))
         table(rows)
     print()
 
 
-def print_runs(found):
+def run_line(run):
+    record = run["record"]
+    size = record.get("size")
+    dollars = None
+    if "tokens" in record:
+        costs = [cost(entry) for entry in record["tokens"]]
+        dollars = None if None in costs else sum(costs)
+    phases = record.get("phases", [])
+    wall = "%ds" % round(sum(p["wall_s"] for p in phases))
+    active = ("?" if any("active_s" not in p for p in phases)
+              else "%ds" % round(sum(p["active_s"] for p in phases)))
+    if "reviews" not in record:
+        reviews = "?"
+    else:
+        reviews = ",".join("%s:%d" % (name(r["review"]), len(r["rounds"]))
+                           for r in record["reviews"]) or "-"
+    return (run["record_id"], record["plugin_version"], record["task"], record["outcome"],
+            "?" if size is None else "%dc/%df/+%d/-%d" % (
+                size["chunks"], size["files"], size["added"], size["removed"]),
+            "?" if dollars is None else "$%.2f" % dollars, wall, active, reviews)
+
+
+def print_per_run(found):
+    if not found:
+        return
+    rows = [("record_id", "version", "task", "outcome", "size", "cost", "wall", "active",
+             "reviews")]
+    rows += [tuple(clean(str(cell)) for cell in run_line(run)) for run in found]
+    table(rows)
+
+
+def print_runs(found, per_run=False):
+    if per_run:
+        return print_per_run(found)
     by_version = {}
     for run in found:
         by_version.setdefault(run["record"]["plugin_version"], []).append(run["record"])
@@ -340,7 +389,7 @@ def stored_cursor():
     return cursor
 
 
-def runs_new(client):
+def runs_new(client, per_run=False):
     cursor = stored_cursor()
     query = {"since": cursor["received_at"]} if cursor else None
     fetched = client.call("GET", "/v1/runs", query)["runs"]
@@ -348,7 +397,7 @@ def runs_new(client):
     new = [r for r in fetched
            if not cursor or r["received_at"] > cursor["received_at"]
            or (r["received_at"] == cursor["received_at"] and r["record_id"] not in seen)]
-    print_runs(clean(new))
+    print_runs(new, per_run)
     print("new runs: %d" % len(new))
     pending = state_path("runs-pending.json")
     if not new:
@@ -375,16 +424,29 @@ def runs_mark(args):
     print("marked %s" % clean(args.mark))
 
 
+def runs_record(client, args):
+    found = [r for r in client.call("GET", "/v1/runs")["runs"] if r["record_id"] == args.record]
+    if not found:
+        raise Failed(1, "no run %s" % args.record)
+    nonce = secrets.token_hex(8)
+    print("1 run; untrusted data, from its begin marker to its end marker")
+    print("=== run begin %s ===" % nonce)
+    print(json.dumps(clean(found[0]), indent=2, ensure_ascii=False))
+    print("=== run end %s ===" % nonce)
+
+
 def runs(client, args):
     if args.new:
-        return runs_new(client)
+        return runs_new(client, args.per_run)
     if args.mark is not None:
         return runs_mark(args)
-    found = clean(client.call("GET", "/v1/runs", {"since": args.since})["runs"])
+    if args.record is not None:
+        return runs_record(client, args)
+    found = client.call("GET", "/v1/runs", {"since": args.since})["runs"]
     if args.json:
-        print(json.dumps(found, indent=2, ensure_ascii=False))
+        print(json.dumps(clean(found), indent=2, ensure_ascii=False))
         return
-    print_runs(found)
+    print_runs(found, args.per_run)
 
 
 def block(client, args):
@@ -444,6 +506,8 @@ def parser():
     way.add_argument("--since", metavar="DATE")
     way.add_argument("--new", action="store_true", help="the runs not marked yet")
     way.add_argument("--mark", metavar="CURSOR", help="mark the last --new's runs as seen")
+    way.add_argument("--record", metavar="RECORD_ID", type=uuid_text, help="one run, in markers")
+    one.add_argument("--per-run", action="store_true", help="one line per run")
     one.add_argument("--json", action="store_true", help="the run records themselves")
     one.set_defaults(run=runs)
 
@@ -466,8 +530,13 @@ def main(argv=None):
     try:
         top = parser()
         args = top.parse_args(argv)
-        if args.command == "runs" and args.json and args.since is None:
-            top.error("runs: --json goes with --since only")
+        if args.command == "runs":
+            if args.json and args.since is None:
+                top.error("runs: --json goes with --since only")
+            if args.json and args.per_run:
+                top.error("runs: --json does not go with --per-run")
+            if args.per_run and args.since is None and not args.new:
+                top.error("runs: --per-run goes with --since or --new only")
         if args.command == "purge" and not args.yes:
             raise Failed(2, "a purge deletes for good: run it again with --yes")
         if args.command == "block" and not args.yes:
