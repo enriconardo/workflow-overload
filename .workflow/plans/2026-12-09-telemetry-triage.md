@@ -77,7 +77,7 @@ The plugin's opt-in telemetry (0.7.0) sends defect reports and run records to th
 
 ## Unknowns
 
-- [ ] Does a project agent's `tools` list hold it to Read, Grep and Glob? — item 2
+- [x] Does a project agent's `tools` list hold it to Read, Grep and Glob? — item 2: yes; on Claude Code 2.1.332 a project agent with `tools: Read, Grep, Glob` has those three tools and no other, even under `bypassPermissions`, and the project's `Read(~/…/**)` deny holds for it too
 
 ## Items
 
