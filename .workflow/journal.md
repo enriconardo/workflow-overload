@@ -48,3 +48,9 @@ Decisions of the human (2026-12-09):
 - 2026-12-09T16:23:22Z human: 'Sì, prima fai verificare al prober' — probe Read/Grep/Glob of .git/defects before approving
 - 2026-12-09T16:25:02Z probe 2: .git/defects read by main agent and Read/Grep/Glob subagent with no prompt; /tmp refused; allowed reject with $( in single quotes auto-approved
 - 2026-12-09T16:26:55Z human: 'Sì, approvo' — spec approved
+- 2026-12-09T16:41:02Z close-review-6cd6e1c: .git/overload/kept/feature/repo/defects-skill/close-review-6cd6e1c.md
+- 2026-12-09T16:41:02Z final review round 1 on 6cd6e1c: 0 blocking
+- 2026-12-09T16:43:57Z human: 'applica i suggerimenti, aggiungi la voce al backlog' — spec back to l/spec for the five final-review suggestions; backlog candidate (release commit = side-branch bump) approved
+- 2026-12-09T16:46:51Z spec-review-36db95cccc42: .git/overload/kept/feature/repo/defects-skill/spec-review-36db95cccc42.md
+- 2026-12-09T16:46:51Z spec review round 1 (after checkpoint) on 36db95cccc4210c72c8e7f7cf1f0dfbd5b3cef4a: 0 blocking
+- 2026-12-09T16:50:03Z human: 'approvo' — corrected spec approved, go for commit and merge
