@@ -22,6 +22,7 @@ tests/                            tests of the scripts, outside the install
 server/                           the telemetry API, outside the install: schema, store, HTTP, deploy, admin client
   tests/                          its tests
 docs/                             design and probes
+docs/adr/                         decision records, one per lasting decision
 ```
 
 ## Environment
@@ -49,8 +50,12 @@ claude plugin validate .
 
 CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it; a change to `server/`, with one in `server/tests/`.
 
+The checks run directly in the dev container, with no wrapper. The config's `check` chains the CI's steps: the four commands above and the JSON check of `marketplace.json`, `plugin.json` and `hooks.json`.
+
 ## Branches and commits
 
 - Branch: `<type>/<scope>/<description>`, types `feature, fix, refactor, test, docs, chore`, scope `scripts`, `skill`, `agents`, `hooks`, `server` or `repo`.
 - Commit: `[<scope>] <type>: <summary>`, the scope as for branches, the type one of `feat, fix, refactor, perf, test, docs, build, ci, chore`; summary imperative, lowercase, no trailing period, at most 72 characters in all; a body when the why is not obvious.
 - Integration by local merge to `main` (`git merge --no-ff`), a personal project with no pull requests. When the work is done, stop for a checkpoint with the owner before merging; on their go-ahead, merge and delete the feature branch, without pushing; without it, the work is discussed again. A release bumps `version` in `plugin.json`.
+- A merge commit's subject is `[<scope>] <type>: merge <branch>`, with the branch's scope and type (`fix: merge fix/…`, `chore: merge chore/…`).
+- A probe's results are recorded in `docs/probes/<date>-<name>.md`, committed as soon as its task merges.
