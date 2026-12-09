@@ -3,7 +3,7 @@
 branch: docs/repo/telemetry-triage-plan
 tier: P
 command: task
-phase: close/check
+phase: close/write
 base: 13de7cc
 started: 2026-12-09T09:27:40Z
 verify_red_streak: 0
