@@ -3,7 +3,7 @@
 branch: feature/server/runs-cursor
 tier: L
 command: build
-phase: close/check
+phase: close/review
 base: 7484566
 started: 2026-12-09T12:57:15Z
 verify_red_streak: 0
@@ -23,6 +23,8 @@ Build the approved spec .workflow/specs/2026-12-09-runs-cursor.md: its *Why*, *W
 ## Lesson candidates
 
 ## Backlog candidates
+
+- (code-reviewer) `runs --new` crashes with a traceback when a hand-edited `runs-cursor.json` holds non-string `record_ids`: check each is a string and exit 1 naming the file.
 
 ## Log
 
@@ -45,3 +47,5 @@ Build the approved spec .workflow/specs/2026-12-09-runs-cursor.md: its *Why*, *W
 - 2026-12-09T14:07:59Z chunk 3 review round 1: docstring fixed by the implementer; 3 test findings fixed (suite 6), each mutant shown red by the test-author; red check --without-code skipped: no run_tests
 - 2026-12-09T14:16:11Z chunk-3-review-f506f1a60d39: .git/overload/kept/feature/server/runs-cursor/chunk-3-review-f506f1a60d39.md
 - 2026-12-09T14:16:11Z step review chunk 3 round 2 on f506f1a60d39a654f0b6e0301910885ec51f180d: 0 findings
+- 2026-12-09T14:28:51Z close-review-b6416661f361: .git/overload/kept/feature/server/runs-cursor/close-review-b6416661f361.md
+- 2026-12-09T14:28:51Z final review round 1 on b6416661f361740017110609514bafcbdbe6041b: 1 blocking

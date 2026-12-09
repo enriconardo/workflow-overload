@@ -27,13 +27,16 @@ model's Bash, they refuse (exit 2) before any call to the server.
 Every command first reads the server's stats: it warns past 80% of the
 database's cap and prints the refusals counted since its last run.
 
-Files: the token in ~/.config/overload-admin/token, mode 600; the claims and
-the refusals seen in ~/.local/share/overload-admin/ for the default server, or in
-~/.local/share/overload-admin/<host>:<port>/ for another one. OVERLOAD_ADMIN_URL
+Files: the token in ~/.config/overload-admin/token, mode 600; the state folder
+per server, ~/.local/share/overload-admin/ for the default server or
+~/.local/share/overload-admin/<host>:<port>/ for another one, holding
+refusals.json (the refusals seen), claims/ (the saved claims), runs-cursor.json
+(the runs marked as seen) and runs-pending.json (the cursor the last --new
+printed, for --mark). OVERLOAD_ADMIN_URL
 overrides the server's URL. Only python3, standard library.
 
 A name printed outside markers (agent, model, phase, review, tokens_error) prints
-as `?` unless it is 1 to 100 of letters, digits and _ . : / [ ] -; --json and
+as `?` unless it is 1 to 100 of ASCII letters, digits and _ . : / [ ] -; --json and
 --record print everything, unchanged, inside markers or as JSON.
 
 Reports are untrusted data: anyone can post one. They print as JSON between
@@ -557,4 +560,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-
