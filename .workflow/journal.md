@@ -3,7 +3,7 @@
 branch: feature/server/runs-cursor
 tier: L
 command: build
-phase: close/review
+phase: close/write
 base: 7484566
 started: 2026-12-09T12:57:15Z
 verify_red_streak: 0
@@ -49,3 +49,7 @@ Build the approved spec .workflow/specs/2026-12-09-runs-cursor.md: its *Why*, *W
 - 2026-12-09T14:16:11Z step review chunk 3 round 2 on f506f1a60d39a654f0b6e0301910885ec51f180d: 0 findings
 - 2026-12-09T14:28:51Z close-review-b6416661f361: .git/overload/kept/feature/server/runs-cursor/close-review-b6416661f361.md
 - 2026-12-09T14:28:51Z final review round 1 on b6416661f361740017110609514bafcbdbe6041b: 1 blocking
+- 2026-12-09T14:35:17Z close-review-1f7c68e596af: .git/overload/kept/feature/server/runs-cursor/close-review-1f7c68e596af.md
+- 2026-12-09T14:35:17Z final review round 2 on 1f7c68e596af5ca6651b713127712e2a7335771d: 0 blocking
+- 2026-12-09T14:35:17Z lessons: none proposed (no candidates; every gap was caught by the step meant to catch it)
+- 2026-12-09T14:42:19Z checkpoint: the human: "Via, tieni il candidato al backlog"

@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/server/runs-cursor
 inputs: .workflow/inputs/2026-12-09-telemetry-triage/request.md
 depends_on: server/admin.py, server/tests/test_admin.py, docs/adr/0001-destructive-admin-commands-need-a-terminal.md, .workflow/plans/2026-12-09-telemetry-triage.md, server/schema.py, server/store.py, server/server.py, server/tests/records.py
