@@ -15,3 +15,7 @@
 - **A lone surrogate in a report stops every `/defects` round.** `server/schema.py` accepts a lone surrogate in free text (`what: "x\ud800y"`); `admin.py`'s `print_reports` (`ensure_ascii=False`) then raises `UnicodeEncodeError` in `reports` and in `claim`, the latter after the server moved the reports to `taken`, and `packet.py` exits 1 every round until the report is purged. Anyone can post one. The schema should refuse surrogates, or the client print them escaped. Source: final review of `feature/repo/defects-skill` (code-reviewer).
 
 - **`run_tests` in `.workflow/config`.** With it empty, a build's red check is skipped and a chunk's red rests on the test-author's word. A command that runs given test files and prints JUnit XML (`unittest` has no such output in the standard library: a small runner under `tests/`) would let `red-check.sh` run. Source: build of `feature/repo/defects-skill` (main agent).
+
+- **The `/runs` seed runs with a `size`.** No run of `server/seeds/runs.py` has a `size`, so `runs --per-run` prints `?` in that column on every row; a seed with `size` would show that a real-looking table reads cleanly. Source: final review of `feature/repo/runs-skill` (code-reviewer).
+
+- **The `/runs` seed `s` and `spec` runs with `reviews`.** Every seeded `s` and `spec` run prints `reviews` as `?`; a `reviews` list on the `s` seeds would bring the note's count of `?` cells closer to real data. Source: final review of `feature/repo/runs-skill` (code-reviewer).

@@ -3,7 +3,7 @@
 branch: feature/repo/runs-skill
 tier: L
 command: build
-phase: close/check
+phase: close/write
 base: f7a9eff
 started: 2026-12-10T13:41:52Z
 verify_red_streak: 0
@@ -22,6 +22,10 @@ Build the approved spec .workflow/specs/2026-12-10-runs-skill.md: its *Why*, *Wh
 
 ## Backlog candidates
 
+- seed runs with a `size`, so the per-run table's size column reads as on real data (code-reviewer, final review)
+- `s` and `spec` seed runs with a `reviews` list, so the note's count of `?` cells is closer to real data (code-reviewer, final review)
+- `.claude/settings.json`'s deny rules match only `python3 server/admin.py purge|block`; variants rely on the terminal check of ADR 0001 (code-reviewer, final review; pre-existing)
+
 ## Log
 
 - 2026-12-10T13:41:52Z opened on f7a9eff of main
@@ -35,3 +39,6 @@ Build the approved spec .workflow/specs/2026-12-10-runs-skill.md: its *Why*, *Wh
 - 2026-12-10T14:13:48Z step review chunk 1 round 2 on 652ccfbba93845524162262dc03128a7a7f5c176: 0 findings
 - 2026-12-10T14:27:32Z chunk-2-review-e0eac8c93b11: .git/overload/kept/feature/repo/runs-skill/chunk-2-review-e0eac8c93b11.md
 - 2026-12-10T14:27:32Z step review chunk 2 round 1 on e0eac8c93b112ad0e5f38d342471675876a53052: 0 findings
+- 2026-12-10T14:39:20Z close-review-c8ddf70df6c4: .git/overload/kept/feature/repo/runs-skill/close-review-c8ddf70df6c4.md
+- 2026-12-10T14:39:20Z final review round 1 on c8ddf70df6c400ac7aa6686184c998ac7c04c58c: 0 blocking
+- 2026-12-10T14:51:13Z owner at checkpoint: "ok, tieni 1 e 2, vai col merge" — backlog: seeds with size, s/spec seeds with reviews; deny-rules candidate dropped

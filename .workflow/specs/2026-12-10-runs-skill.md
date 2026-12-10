@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/repo/runs-skill
 inputs: .workflow/inputs/2026-12-09-telemetry-triage/request.md
 depends_on: server/admin.py, server/store.py, server/schema.py, server/seeds/defects.py, server/tests/test_seeds.py, server/tests/records.py, plugins/overload/scripts/telemetry.py, plugins/overload/.claude-plugin/plugin.json, .claude/skills/defects/SKILL.md, .claude/settings.json, .workflow/backlog.md, CLAUDE.md, README.md, docs/adr/0001-destructive-admin-commands-need-a-terminal.md, .workflow/plans/2026-12-09-telemetry-triage.md
