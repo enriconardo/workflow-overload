@@ -1,5 +1,12 @@
 {
   "enabledPlugins": {
     "overload@workflow-overload": true
+  },
+  "permissions": {
+    "deny": [
+      "Bash(python3 server/admin.py purge:*)",
+      "Bash(python3 server/admin.py block:*)",
+      "Read(~/.config/overload-admin/**)"
+    ]
   }
 }

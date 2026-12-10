@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/repo/defects-skill
 inputs: .workflow/inputs/2026-12-09-telemetry-triage/request.md
 depends_on: server/admin.py, server/store.py, server/schema.py, server/server.py, server/Dockerfile, server/tests/test_admin.py, server/tests/records.py, plugins/overload/.claude-plugin/plugin.json, .claude/settings.json, .workflow/backlog.md, CLAUDE.md, README.md, docs/adr/0001-destructive-admin-commands-need-a-terminal.md, .workflow/plans/2026-12-09-telemetry-triage.md, tests/run.sh
@@ -198,6 +198,6 @@ none
 
 ## Chunks
 
-- [ ] 1. Seed reports for the acceptance (test-first): server/seeds/defects.py, server/tests/test_seeds.py, .workflow/plans/2026-12-09-telemetry-triage.md (its *Acceptance* preamble and second step load the seeds, and the second step checks the round asks for no permission); cases: every seed record passes `schema.validate`; loading into a new database adds every report with the cases' states; the cases hold; a second load exits 1 and leaves every state unchanged; a load into a database holding another `new` report exits 1 and leaves it `new`
-- [ ] 2. `packet.py` builds a round's packets (test-first): .claude/skills/defects/packet.py, tests/test_defects_packet.py; cases: every case of `tests/test_defects_packet.py` above
-- [ ] 3. The skill, its analyst, the deny rules and the layout docs (no test-first): .claude/skills/defects/SKILL.md, .claude/agents/defect-analyst.md, .claude/settings.json, CLAUDE.md, README.md; cases: none (the plan's acceptance, after the merge)
+- [x] 1. Seed reports for the acceptance (test-first): server/seeds/defects.py, server/tests/test_seeds.py, .workflow/plans/2026-12-09-telemetry-triage.md (its *Acceptance* preamble and second step load the seeds, and the second step checks the round asks for no permission); cases: every seed record passes `schema.validate`; loading into a new database adds every report with the cases' states; the cases hold; a second load exits 1 and leaves every state unchanged; a load into a database holding another `new` report exits 1 and leaves it `new`
+- [x] 2. `packet.py` builds a round's packets (test-first): .claude/skills/defects/packet.py, tests/test_defects_packet.py; cases: every case of `tests/test_defects_packet.py` above
+- [x] 3. The skill, its analyst, the deny rules and the layout docs (no test-first): .claude/skills/defects/SKILL.md, .claude/agents/defect-analyst.md, .claude/settings.json, CLAUDE.md, README.md; cases: none (the plan's acceptance, after the merge)
