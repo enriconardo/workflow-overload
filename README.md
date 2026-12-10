@@ -391,13 +391,16 @@ plugins/overload/                 what an install copies
   scripts/                        bash for the steps, python3 for parsing
 tests/                            tests of the scripts, outside the install
 server/                           the telemetry API, outside the install: schema, store, HTTP, deploy, admin client
-  seeds/                          the seed reports of the /defects acceptance
-.claude/skills/                   the project's own skills, typed only: /defects
+  seeds/                          the seed reports and runs of the /defects and /runs acceptance
+.claude/skills/                   the project's own skills, typed only: /defects, /runs
 .claude/agents/                   their agents
 docs/                             design and probes
+docs/analyses/                    the notes of /runs, one per round
 ```
 
 `/defects` triages the telemetry's defect reports: claims them, judges each file's group with `defect-analyst`, moves them on the server and writes the backlog entries on a `docs/repo/defects-<date>` branch.
+
+`/runs` analyses the runs received since the last round into a note in `docs/analyses/` and backlog entries, on a `docs/repo/runs-<date>` branch.
 
 ### Rules of the plugin
 

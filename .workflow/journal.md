@@ -3,7 +3,7 @@
 branch: feature/repo/runs-skill
 tier: L
 command: build
-phase: l/chunk-2/implement
+phase: close/check
 base: f7a9eff
 started: 2026-12-10T13:41:52Z
 verify_red_streak: 0
@@ -33,3 +33,5 @@ Build the approved spec .workflow/specs/2026-12-10-runs-skill.md: its *Why*, *Wh
 - 2026-12-10T14:05:38Z chunk 1: new test red under the regenerated mutant (only failure of 21), suite 2 recorded; red-check --without-code skipped (no run_tests); mutant folders deleted
 - 2026-12-10T14:13:48Z chunk-1-review-652ccfbba938: .git/overload/kept/feature/repo/runs-skill/chunk-1-review-652ccfbba938.md
 - 2026-12-10T14:13:48Z step review chunk 1 round 2 on 652ccfbba93845524162262dc03128a7a7f5c176: 0 findings
+- 2026-12-10T14:27:32Z chunk-2-review-e0eac8c93b11: .git/overload/kept/feature/repo/runs-skill/chunk-2-review-e0eac8c93b11.md
+- 2026-12-10T14:27:32Z step review chunk 2 round 1 on e0eac8c93b112ad0e5f38d342471675876a53052: 0 findings
