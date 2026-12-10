@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/repo/runs-skill
 inputs: .workflow/inputs/2026-12-09-telemetry-triage/request.md
 depends_on: server/admin.py, server/store.py, server/schema.py, server/seeds/defects.py, server/tests/test_seeds.py, server/tests/records.py, plugins/overload/scripts/telemetry.py, plugins/overload/.claude-plugin/plugin.json, .claude/skills/defects/SKILL.md, .claude/settings.json, .workflow/backlog.md, CLAUDE.md, README.md, docs/adr/0001-destructive-admin-commands-need-a-terminal.md, .workflow/plans/2026-12-09-telemetry-triage.md
@@ -136,5 +136,5 @@ none
 
 ## Chunks
 
-- [ ] 1. The seed runs and their test (test-first): server/seeds/runs.py, server/tests/test_seeds_runs.py; cases: every case of `server/tests/test_seeds_runs.py` above
-- [ ] 2. The `/runs` skill, the plan's acceptance steps and the docs (no test-first): .claude/skills/runs/SKILL.md, .workflow/plans/2026-12-09-telemetry-triage.md, CLAUDE.md, README.md; cases: none (the plan's acceptance, after the merge)
+- [x] 1. The seed runs and their test (test-first): server/seeds/runs.py, server/tests/test_seeds_runs.py; cases: every case of `server/tests/test_seeds_runs.py` above
+- [x] 2. The `/runs` skill, the plan's acceptance steps and the docs (no test-first): .claude/skills/runs/SKILL.md, .workflow/plans/2026-12-09-telemetry-triage.md, CLAUDE.md, README.md; cases: none (the plan's acceptance, after the merge)
