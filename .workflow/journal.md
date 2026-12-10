@@ -3,7 +3,7 @@
 branch: feature/repo/defects-skill
 tier: L
 command: build
-phase: l/chunk-3/implement
+phase: close/check
 base: 3ed9354
 started: 2026-12-10T08:53:32Z
 verify_red_streak: 0
@@ -34,3 +34,5 @@ Build the approved spec .workflow/specs/2026-12-09-defects-skill.md: its *Why*, 
 - 2026-12-10T09:35:11Z step review chunk 2 round 1 on 5a4a7d40b076b441e97770641f4f1fc63f4e3381: 4 findings
 - 2026-12-10T09:35:11Z chunk 2: 0-invalid counts in the totals line's groups (spec line 71 lists it among the per-group lines); finding 4 accepted on that reading
 - 2026-12-10T09:39:23Z chunk 2 review findings 1-4 fixed: tests added, each red under its mutant
+- 2026-12-10T09:50:57Z chunk-3-review-fddfffa8f54a: .git/overload/kept/feature/repo/defects-skill/chunk-3-review-fddfffa8f54a.md
+- 2026-12-10T09:50:57Z step review chunk 3 round 1 on fddfffa8f54ad10195990683427e0133f653762a: 0 findings
