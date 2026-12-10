@@ -54,3 +54,9 @@ Decisions of the human (2026-12-09):
 - 2026-12-09T16:46:51Z spec-review-36db95cccc42: .git/overload/kept/feature/repo/defects-skill/spec-review-36db95cccc42.md
 - 2026-12-09T16:46:51Z spec review round 1 (after checkpoint) on 36db95cccc4210c72c8e7f7cf1f0dfbd5b3cef4a: 0 blocking
 - 2026-12-09T16:50:03Z human: 'approvo' — corrected spec approved, go for commit and merge
+- 2026-12-10T08:18:24Z close-review-ff62310: .git/overload/kept/feature/repo/defects-skill/close-review-ff62310.md
+- 2026-12-10T08:18:24Z final review round 2 on ff62310: 0 blocking
+- 2026-12-10T08:26:31Z human: 'applica i quattro punti' — spec back to l/spec for final review round 2's suggestions
+- 2026-12-10T08:28:07Z spec-review-bd074564c2f2: .git/overload/kept/feature/repo/defects-skill/spec-review-bd074564c2f2.md
+- 2026-12-10T08:28:07Z spec review round 1 (second count after checkpoint) on bd074564c2f240996104bfe384e06b4dd9bc91e3: 0 blocking
+- 2026-12-10T08:34:23Z human: 'procedi' — corrected spec approved
