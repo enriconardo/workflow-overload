@@ -136,5 +136,5 @@ none
 
 ## Chunks
 
-- [ ] 1. The seed runs and their test (test-first): server/seeds/runs.py, server/tests/test_seeds_runs.py; cases: every case of `server/tests/test_seeds_runs.py` above
+- [x] 1. The seed runs and their test (test-first): server/seeds/runs.py, server/tests/test_seeds_runs.py; cases: every case of `server/tests/test_seeds_runs.py` above
 - [ ] 2. The `/runs` skill, the plan's acceptance steps and the docs (no test-first): .claude/skills/runs/SKILL.md, .workflow/plans/2026-12-09-telemetry-triage.md, CLAUDE.md, README.md; cases: none (the plan's acceptance, after the merge)
