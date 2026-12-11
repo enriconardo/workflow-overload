@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Builds the packets of a /defects round: `python3 .claude/skills/defects/packet.py`.
 
+`python3 .claude/skills/defects/packet.py start` makes the round's start checks instead: a clean
+tree, no `.workflow/journal.md`, the main checkout, a branch that is not a round's. It prints the
+starting branch, the admin URL, the date in UTC and the round's branch, the first of
+`docs/repo/defects-<date>`, `-2`, `-3`… that does not exist; or `stop: <why>`, exit 1.
+
 From the repository's root, no argument. Runs `server/admin.py reports` for the taken and the
 resolved reports, and writes one folder per plugin file under `<git dir>/defects/defects-XXXXXX`:
 the group's reports, its resolved reports, the file at each version's release commit and at
@@ -12,12 +17,14 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADMIN = os.path.normpath(os.path.join(HERE, "..", "..", "..", "server", "admin.py"))
 PLUGIN = "plugins/overload"
 VERSION_FILE = PLUGIN + "/.claude-plugin/plugin.json"
-USAGE = "usage: python3 .claude/skills/defects/packet.py"
+USAGE = "usage: python3 .claude/skills/defects/packet.py [start]"
+ROUND_BRANCH = "docs/repo/defects-"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 FILE = re.compile(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+")
 VERSION = re.compile(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}")
@@ -203,7 +210,42 @@ def build(folder, taken, resolved):
     return lines
 
 
+def start():
+    """The start checks' lines, or Fail with the reason to stop."""
+    if git("status", "--porcelain").stdout.strip():
+        raise Fail("the working tree is not clean")
+    top = git("rev-parse", "--show-toplevel").stdout.strip()
+    if os.path.exists(os.path.join(top, ".workflow", "journal.md")):
+        raise Fail(".workflow/journal.md exists: a task is open on this checkout")
+    dirs = git("rev-parse", "--path-format=absolute", "--git-dir",
+               "--git-common-dir").stdout.split("\n")
+    if dirs[0] != dirs[1]:
+        raise Fail("not the main checkout: run the round from the repository's main checkout")
+    branch = git("symbolic-ref", "--short", "-q", "HEAD", check=False).stdout.strip()
+    if not branch:
+        raise Fail("HEAD is detached: switch to the starting branch")
+    if branch.startswith(ROUND_BRANCH):
+        raise Fail("%s is a round's branch: switch to the starting branch" % branch)
+    sys.path.insert(0, os.path.dirname(ADMIN))
+    import admin
+    date = time.strftime("%Y-%m-%d", time.gmtime())
+    name, n = ROUND_BRANCH + date, 1
+    while git("rev-parse", "--verify", "--quiet", "refs/heads/" + name,
+              check=False).returncode == 0:
+        n += 1
+        name = "%s%s-%d" % (ROUND_BRANCH, date, n)
+    return ["starting " + branch, "admin " + admin.base_url(), "date " + date, "branch " + name]
+
+
 def main(argv):
+    if argv == ["start"]:
+        try:
+            lines = start()
+        except Fail as e:
+            print("stop: %s" % e)
+            return 1
+        print("\n".join(lines))
+        return 0
     if argv:
         print(USAGE, file=sys.stderr)
         return 2
