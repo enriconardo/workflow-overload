@@ -3,7 +3,7 @@
 branch: test/repo/telemetry-triage-acceptance
 tier: A
 command: build
-phase: a/run
+phase: close/check
 base: 8d8417d
 started: 2026-12-10T15:07:54Z
 verify_red_streak: 0
@@ -47,3 +47,13 @@ Run the acceptance of the plan .workflow/plans/2026-12-09-telemetry-triage.md: e
 - 2026-12-11T11:54:48Z acceptance step 4: passed: 9 reports before and after; purge (./server/admin.py, past the deny pattern, approved by the owner) refused by admin.py: needs a terminal; block refused by the deny rule; runs --since prints nothing on a database with no run
 - 2026-12-11T12:51:42Z acceptance step 5: passed: 6 new runs (s 3, build 2, spec 1), none analysed; stopped with no branch, no note, no --mark; runs-cursor.json absent after the round, runs-pending.json written by --new; the start checks ran as one chained command with cd, which asked the owner's permission once
 - 2026-12-11T12:53:06Z owner: fix /runs as S before step 6: a start command for step 1's checks and step 7's free name, each command alone as written, note and backlog by Edit
+- 2026-12-11T12:59:27Z fix for step 6 committed: /runs start.py and single commands; the clone to be realigned by the owner
+- 2026-12-11T15:17:39Z acceptance step 6 round 1 (runs2.db, seed first, manual mode, from main): no permission prompt (16 calls allowed by rules); start.py printed branch docs/repo/runs-2026-12-11, note 2026-12-11.md, previous none; 17 runs (s 7, build 7, spec 3; analysed s, build); 4 hypotheses with record id, N 7, confidence low, check in after 0.7.0; 2 backlog entries; commit 2ac08d4 then --mark 2026-12-02T09:22:00Z+992cd6913452; no --json
+- 2026-12-11T15:20:06Z acceptance step 6: round 1 merged into scratch/runs-acceptance, seed second added 13 runs; runs --new: 13, cursor 2026-12-03T09:15:00Z+25234f92e743
+- 2026-12-11T15:26:58Z acceptance step 6 round 2 (from scratch/runs-acceptance, manual mode): the owner could not interrupt it, it ran through: no permission prompt (13 calls allowed by rules); start.py printed branch docs/repo/runs-2026-12-11-2, note 2026-12-11-2.md, previous 2026-12-11.md; only the 13 new runs (s 7, build 6); Previous hypotheses: 3 refuted, 1 held, each with N; 1 hypothesis with record id, N, confidence, version; no backlog change; commit 8df723a then --mark 2026-12-03T09:15:00Z+25234f92e743; no --json
+- 2026-12-11T15:26:58Z acceptance step 6: the interrupted round to be redone by restoring runs-cursor.json to round 1's state (admin.py --mark takes only the last --new's cursor), interrupting before the commit, then restoring round 2's cursor
+- 2026-12-11T15:32:22Z acceptance step 6 interrupted round (cursor restored to round 1's): a further attempt ran through (-3, committed and marked, then discarded and the cursor restored again); one interrupted before its branch, one right after git switch -c docs/repo/runs-2026-12-11-4, neither ran --mark; the next session's runs --new still showed 13 new runs and cursor 2026-12-03T09:15:00Z+25234f92e743; round 2's cursor then restored; no permission prompt in any attempt
+- 2026-12-11T15:33:58Z acceptance step 6 last round (from scratch/runs-acceptance): runs --new 0, stopped with no branch, note, backlog change, commit or --mark; no permission prompt; scratch branches deleted, the clone back to main alone, clean
+- 2026-12-11T15:33:58Z acceptance step 6: passed: notes 2026-12-11 and -2 as specified, cursor marked after the commit, the interrupted round left the runs new, no runs --json, no permission prompt in any round (manual mode), scratch branches deleted
+- 2026-12-11T15:33:58Z acceptance step 7: passed: CLAUDE.md's layout lists .claude/skills/, .claude/agents/ and docs/analyses/, and it names /defects and /runs
+- 2026-12-11T15:40:02Z acceptance step 8: passed: main pushed by the owner at 8d8417d, CI run 48815264094 green
