@@ -1,5 +1,5 @@
 ---
-status: approved
+status: dropped
 inputs: .workflow/inputs/2026-12-09-telemetry-triage/request.md
 ---
 
@@ -97,3 +97,7 @@ Every step below runs against a local server: `OVERLOAD_DB=<a temporary folder>/
 - [x] RUNS-03, RUNS-04, RUNS-05, RUNS-06, SKILLS-01, SKILLS-02: item 3 merged; the local server on a new database, with the local server's `runs-cursor.json` and `runs-pending.json` removed from its state folder (`~/.local/share/overload-admin/localhost:8081/`), since the cursor outlives a database, loaded with `python3 server/seeds/runs.py <db> first` (enough for the threshold and with outliers); `/runs` from a clean `main`: a note in `docs/analyses/` on its `docs/repo/runs-<date>` branch, each hypothesis with record ids, N, confidence and version, proposals in the backlog on the same branch, no free text of a run quoted, the cursor marked after the commit; the branch merged into a scratch branch of `main`, then deleted; more seed runs loaded with `python3 server/seeds/runs.py <db> second`, each with a `received_at` later than every run of the round before; `/runs` from that scratch branch, interrupted before its commit, its changes discarded (`git checkout -- .`, the note removed) and its branch deleted; `admin.py runs --new` shows the same new runs; `/runs` from that scratch branch: it opens `docs/repo/runs-<date>-2`, writes `docs/analyses/<date>-2.md`, sees only the new runs and says which of the first note's (`docs/analyses/<date>.md`) hypotheses held; `/runs` once more: no new runs; the session's commands show no `runs --json`; the round asks the owner for no permission (the skill's `allowed-tools`); the scratch branches deleted.
 - [x] DOCS-01: item 3 merged; read CLAUDE.md; its layout lists `.claude/skills/`, `.claude/agents/` and `docs/analyses/`, and it names `/defects` and `/runs`.
 - [x] item 3 merged and pushed; open the CI of `main`; green.
+
+## Dropped
+
+The skills are built and usable; fixing the permission prompts isn't worth a revision. The three items stay as built; the acceptance's step 2 failed only on permission prompts after the analysts return, since a skill's `allowed-tools` hold only in the turn that invoked it. ADR 0001 stays accepted: its terminal guard is built and stays.
