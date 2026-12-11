@@ -3,7 +3,7 @@
 branch: test/repo/telemetry-triage-acceptance
 tier: A
 command: build
-phase: close/check
+phase: close/write
 base: 8d8417d
 started: 2026-12-10T15:07:54Z
 verify_red_streak: 0
@@ -57,3 +57,7 @@ Run the acceptance of the plan .workflow/plans/2026-12-09-telemetry-triage.md: e
 - 2026-12-11T15:33:58Z acceptance step 6: passed: notes 2026-12-11 and -2 as specified, cursor marked after the commit, the interrupted round left the runs new, no runs --json, no permission prompt in any round (manual mode), scratch branches deleted
 - 2026-12-11T15:33:58Z acceptance step 7: passed: CLAUDE.md's layout lists .claude/skills/, .claude/agents/ and docs/analyses/, and it names /defects and /runs
 - 2026-12-11T15:40:02Z acceptance step 8: passed: main pushed by the owner at 8d8417d, CI run 48815264094 green
+- 2026-12-11T15:55:32Z close-review-04bf95e611c0: .git/overload/kept/test/repo/telemetry-triage-acceptance/close-review-04bf95e611c0.md
+- 2026-12-11T15:55:32Z final review round 1 on 04bf95e611c03a21c8e611a08a4f4bdc657cb27e: 0 blocking
+- 2026-12-11T15:56:56Z lessons: L1 (test that a project skill's commands are single and granted) revised by the critic: no CLAUDE.md text, no $(...) refusal; L2 (answer format rule in CLAUDE.md) dropped: covered by eb2b4c3, one instance
+- 2026-12-11T16:07:05Z owner: go for the merge; keep lesson L1 as revised; backlog items 1 (permissions after the analysts, the plan to be dropped after this merge), 2, 3, 4, 5; 6 and 7 dropped
