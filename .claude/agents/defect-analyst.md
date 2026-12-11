@@ -34,7 +34,7 @@ The folder holds `reports.txt` (the group's reports), `resolved.txt` (reports al
 
 ## Answer
 
-One block per verdict, nothing else:
+One block per verdict, and nothing else: no text before the first block, between blocks or after the last, and no code fence around a block; what you would add goes in a block's `reason` or `problem`. The main agent reads only the blocks.
 
 ```
 verdict: <resolved|not_a_defect|ambiguous|regression|defect>

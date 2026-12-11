@@ -19,3 +19,13 @@
 - **The `/runs` seed runs with a `size`.** No run of `server/seeds/runs.py` has a `size`, so `runs --per-run` prints `?` in that column on every row; a seed with `size` would show that a real-looking table reads cleanly. Source: final review of `feature/repo/runs-skill` (code-reviewer).
 
 - **The `/runs` seed `s` and `spec` runs with `reviews`.** Every seeded `s` and `spec` run prints `reviews` as `?`; a `reviews` list on the `s` seeds would bring the note's count of `?` cells closer to real data. Source: final review of `feature/repo/runs-skill` (code-reviewer).
+
+- **`/defects` asks permission after its analysts return.** A skill's `allowed-tools` hold only in the turn that invoked it, and each analyst's notification opens a new turn: the backlog Edit, `git add`, the round's commit, `resolve`, `reject` and `release` each ask the owner. Granting them in `.claude/settings.json` would hold in every turn, but would let `resolve` and `reject` run unasked outside `/defects`, against production too; to weigh against a round that waits for its analysts in the invoking turn. Source: acceptance of the telemetry triage plan, step 2 (the plan dropped for it).
+
+- **`admin.py runs` prints nothing when no run matches.** `runs --since 2000-01-01` on a database with no run prints no line, where `reports` prints `0 reports`; a `0 runs` line would tell an empty answer from a failed one. Source: acceptance of the telemetry triage plan, step 4.
+
+- **`defect-analyst`'s verdict on the same reports varies between rounds.** The step-reviewer reports 3 and 4 of `server/seeds/defects.py` got a `defect` verdict in two rounds and `not_a_defect` in a third, on the same packet; the analyst's instructions could pin what makes a reported variance a defect. Source: acceptance of the telemetry triage plan, step 2.
+
+- **A fenced verdict block in `/defects`.** `.claude/skills/defects/SKILL.md` step 6 does not say whether a verdict block inside a code fence is well-formed; `defect-analyst` now forbids fences, so a strict reading could take a fenced answer as `ambiguous` and release its group. Source: final review of the telemetry triage plan's acceptance (code-reviewer).
+
+- **One start check for `/defects` and `/runs`.** `packet.py start()` and `.claude/skills/runs/start.py` run the same checks (clean tree, no journal, main checkout, branch); one shared helper would keep them from drifting apart. Source: final review of the telemetry triage plan's acceptance (code-reviewer).

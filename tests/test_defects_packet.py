@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 
@@ -534,6 +535,129 @@ class Invalid(PacketTest):
                 ids = fenced(self.read(root, name))
                 self.assertNotIn(bad_file, ids, os.path.join(root, name))
                 self.assertNotIn(bad_id, ids, os.path.join(root, name))
+
+
+class Start(unittest.TestCase):
+    """`packet.py start`: the round's start checks and its branch, in a small repository of its
+    own, so that each test can dirty it, add a journal, detach HEAD or add a worktree."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, "repo")
+        os.makedirs(self.path)
+        self.url = "http://localhost:8081"
+        self.git("init", "-q", "-b", "main")
+        self.write("README.md", "readme\n")
+        self.git("add", "README.md")
+        self.git("commit", "-q", "-m", "start")
+
+    def env(self, url=True):
+        env = clean_env(HOME=self.dir.name, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                        GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                        GIT_CONFIG_NOSYSTEM="1")
+        env.pop("OVERLOAD_ADMIN_URL", None)
+        if url:
+            env["OVERLOAD_ADMIN_URL"] = self.url
+        return env
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git"] + list(args), cwd=cwd or self.path, env=self.env(),
+                              check=True, stdout=subprocess.PIPE,
+                              universal_newlines=True).stdout
+
+    def write(self, rel, text):
+        path = os.path.join(self.path, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def today(self):
+        return time.strftime("%Y-%m-%d", time.gmtime())
+
+    def start(self, *extra, cwd=None, url=True):
+        before = self.today()
+        result = subprocess.run([sys.executable, PACKET, "start"] + list(extra),
+                                cwd=cwd or self.path, env=self.env(url), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+        after = self.today()
+        return result, before, after
+
+    def started(self, **kw):
+        """A start that succeeds: its lines, and the date it read."""
+        result, before, after = self.start(**kw)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 4, result.stdout)
+        date = lines[2][len("date "):]
+        self.assertIn(date, {before, after})
+        return lines, date
+
+    def stopped(self, why):
+        result, _, _ = self.start()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith("stop: "), result.stdout)
+        self.assertIn(why, result.stdout)
+        self.assertNotIn("branch ", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_clean_main_checkout_prints_its_branch_url_date_and_round_branch(self):
+        lines, date = self.started()
+        self.assertEqual(lines, [
+            "starting main",
+            "admin " + self.url,
+            "date " + date,
+            "branch docs/repo/defects-" + date,
+        ])
+
+    def test_the_first_free_suffix(self):
+        date = self.today()
+        self.git("branch", "docs/repo/defects-" + date)
+        self.git("branch", "docs/repo/defects-%s-2" % date)
+        lines, date2 = self.started()
+        if date2 == date:
+            self.assertEqual(lines[3], "branch docs/repo/defects-%s-3" % date)
+
+    def test_another_starting_branch(self):
+        self.git("switch", "-q", "-c", "scratch/try")
+        lines, _ = self.started()
+        self.assertEqual(lines[0], "starting scratch/try")
+
+    def test_the_default_url_without_the_variable(self):
+        import admin
+        lines, _ = self.started(url=False)
+        self.assertEqual(lines[1], "admin " + admin.DEFAULT_URL)
+
+    def test_a_dirty_tree_stops(self):
+        self.write("new.txt", "x\n")
+        self.stopped("clean")
+
+    def test_a_journal_stops(self):
+        self.write(".workflow/journal.md", "# Task journal\n")
+        self.git("add", ".workflow/journal.md")
+        self.git("commit", "-q", "-m", "journal")
+        self.stopped("journal")
+
+    def test_a_linked_worktree_stops(self):
+        other = os.path.join(self.dir.name, "wt")
+        self.git("worktree", "add", "-q", "-b", "wt", other)
+        result, _, _ = self.start(cwd=other)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertTrue(result.stdout.startswith("stop: "), result.stdout)
+        self.assertIn("main checkout", result.stdout)
+
+    def test_a_detached_head_stops(self):
+        self.git("switch", "-q", "--detach", "HEAD")
+        self.stopped("detached")
+
+    def test_a_round_branch_stops(self):
+        self.git("switch", "-q", "-c", "docs/repo/defects-2026-01-01")
+        self.stopped("docs/repo/defects-")
+
+    def test_an_argument_after_start_exits_2_with_the_usage(self):
+        result, _, _ = self.start("extra")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("usage", (result.stdout + result.stderr).lower())
 
 
 class Refusals(PacketTest):
