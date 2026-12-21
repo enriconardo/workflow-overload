@@ -1189,6 +1189,128 @@ test_telemetry_reads_every_review_log_form() {
   expect_eq "$(t_field review chunk)" $'null\nnull\nnull\n4\nnull'
 }
 
+test_telemetry_records_the_size_step_s_count() {
+  t_on
+  open_l_task
+  bash "$SCRIPTS/journal.sh" log "size: 3 chunks, fits one L"
+  bash "$SCRIPTS/journal.sh" log "size: 1 chunk, fits one L"
+  bash "$SCRIPTS/journal.sh" log "size: 12 chunksmith"
+  bash "$SCRIPTS/journal.sh" log "size: cannot count: the map"
+  bash "$SCRIPTS/journal.sh" log "size: 5 chunks"
+  expect_eq "$(t_field size_count chunks)" $'3\n1\n5'
+  expect_eq "$(t_field size_count task_id | sort -u)" "$(head -n 1 "$(t_dir)/tasks/feature/greet/default-name")" "the task's id on each"
+  # The form the size step logs, as phases/l-plan.md writes it.
+  local form
+  form="$(grep -oE 'journal\.sh log "size: <k> chunks?, <verdict>"' "$SCRIPTS/../skills/task/phases/l-plan.md" | head -n 1)"
+  [[ -n "$form" ]] || fail "the size step's log line is gone from l-plan.md"
+  form="${form#journal.sh log \"}"
+  form="${form%\"}"
+  form="${form//<k>/7}"
+  bash "$SCRIPTS/journal.sh" log "${form//<verdict>/split in two}"
+  expect_eq "$(t_field size_count chunks | tail -n 1)" 7 "the phase's form"
+}
+
+# spec_hmac <key file> <path>: the spec id the spec defines, under the key
+# file's content as it is and trimmed, a line each.
+spec_hmac() {
+  python3 - "$1" "$2" <<'PY'
+import hashlib, hmac, sys, uuid
+raw = open(sys.argv[1], encoding="utf-8").read()
+for key in dict.fromkeys([raw, raw.strip()]):
+    digest = hmac.new(key.encode(), sys.argv[2].encode(), hashlib.sha256).digest()
+    print(uuid.UUID(bytes=digest[:16], version=4))
+PY
+}
+
+test_telemetry_records_the_spec_s_id() {
+  t_on
+  open_l_task
+  mkdir -p .workflow/specs
+  echo "# A" >.workflow/specs/a.md
+  echo "# B" >.workflow/specs/b.md
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md
+  bash "$SCRIPTS/journal.sh" set spec ./.workflow/specs/a.md
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/b.md
+  mapfile -t ids < <(t_field spec spec_id)
+  expect_eq "${#ids[@]}" 3 "a spec event per set: ${ids[*]}"
+  local uuid='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+  [[ "${ids[0]}" =~ $uuid ]] || fail "spec_id: ${ids[0]}"
+  expect_eq "${ids[1]}" "${ids[0]}" "a leading ./ is the same path"
+  [[ "${ids[2]}" =~ $uuid && "${ids[2]}" != "${ids[0]}" ]] || fail "another path, the same id or no id: ${ids[2]}"
+  [[ "$(cat "$(t_dir)/spec_key")" =~ ^[0-9a-f-]{36}$ ]] || fail "spec_key: $(cat "$(t_dir)/spec_key")"
+  [[ $'\n'"$(spec_hmac "$(t_dir)/spec_key" .workflow/specs/a.md)"$'\n' == *$'\n'"${ids[0]}"$'\n'* ]] ||
+    fail "not the HMAC of the path under spec_key: ${ids[0]}"
+  expect_eq "$(t_field spec task_id | sort -u)" "$(head -n 1 "$(t_dir)/tasks/feature/greet/default-name")" "the task's id on each"
+  # A second clone: another telemetry folder, another key, another id.
+  cp -R "$REPO" "$WORK/clone"
+  cd "$WORK/clone" || fail "no clone"
+  rm -rf "$(t_dir)"
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md
+  other="$(t_field spec spec_id)"
+  [[ "$other" =~ $uuid && "$other" != "${ids[0]}" ]] || fail "the second clone's id: $other"
+  [[ "$(cat "$(t_dir)/spec_key")" != "$(cat "$REPO/.git/overload/telemetry/spec_key")" ]] || fail "one key for two clones"
+}
+
+test_telemetry_spec_id_prints_the_id_or_fails() {
+  t_on
+  source_lib
+  [[ ! -e "$(t_dir)/spec_key" ]] || fail "a key before any call"
+  id="$(telemetry_spec_id .workflow/specs/a.md)"
+  [[ -s "$(t_dir)/spec_key" ]] || fail "no key written"
+  [[ $'\n'"$(spec_hmac "$(t_dir)/spec_key" .workflow/specs/a.md)"$'\n' == *$'\n'"$id"$'\n'* ]] ||
+    fail "not the HMAC of the path under spec_key: $id"
+  expect_eq "$(telemetry_spec_id ./.workflow/specs/a.md)" "$id" "a leading ./"
+  key="$(cat "$(t_dir)/spec_key")"
+  expect_eq "$(telemetry_spec_id .workflow/specs/a.md)" "$id" "the key kept"
+  expect_eq "$(cat "$(t_dir)/spec_key")" "$key" "the key rewritten"
+  rm -rf "$(t_dir)"
+  touch "$(t_dir)"
+  if out="$(telemetry_spec_id .workflow/specs/a.md 2>/dev/null)"; then
+    fail "succeeded with no telemetry folder: $out"
+  fi
+  expect_eq "$out" "" "printed with no telemetry folder"
+}
+
+# set_spec_quietly <label>: `journal.sh set spec .workflow/specs/a.md`, which
+# exits 0 and prints nothing on stderr; its stdout in $WORK/<label>.out.
+set_spec_quietly() {
+  local status=0
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md >"$WORK/$1.out" 2>"$WORK/$1.err" || status=$?
+  expect_eq "$status" 0 "$1: the exit status"
+  expect_eq "$(cat "$WORK/$1.err")" "" "$1: stderr"
+}
+
+test_telemetry_spec_id_s_failure_leaves_journal_set_spec_as_it_is() {
+  t_on
+  open_l_task
+  mkdir -p .workflow/specs
+  echo "# A" >.workflow/specs/a.md
+  # A spec_key that is not valid UTF-8.
+  printf '\xff\xfe\x80key\n' >"$(t_dir)/spec_key"
+  set_spec_quietly bad-key
+  expect_eq "$(t_field spec spec_id)" "" "a spec event under a key that is not UTF-8"
+  # A telemetry folder that exists but takes no new file: root writes in it
+  # all the same, so the case needs another user.
+  rm -f "$(t_dir)/spec_key"
+  if ((EUID != 0)); then
+    chmod a-w "$(t_dir)"
+    local status=0
+    bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md >"$WORK/read-only.out" 2>"$WORK/read-only.err" || status=$?
+    chmod u+w "$(t_dir)"
+    expect_eq "$status" 0 "read-only: the exit status"
+    expect_eq "$(cat "$WORK/read-only.err")" "" "read-only: stderr"
+    [[ ! -e "$(t_dir)/spec_key" ]] || fail "a key written in a read-only folder"
+    expect_eq "$(t_field spec spec_id)" "" "a spec event with no key to be had"
+  fi
+  # Telemetry left the output as it was: the same as a set that emits.
+  set_spec_quietly sound
+  [[ "$(t_field spec spec_id)" =~ ^[0-9a-f-]{36}$ ]] || fail "no spec event once the key can be had: $(t_field spec spec_id)"
+  expect_eq "$(cat "$WORK/bad-key.out")" "$(cat "$WORK/sound.out")" "the output under a bad key"
+  if ((EUID != 0)); then
+    expect_eq "$(cat "$WORK/read-only.out")" "$(cat "$WORK/sound.out")" "the output in a read-only folder"
+  fi
+}
+
 test_telemetry_records_a_refusal_without_its_message() {
   t_on
   expect_fail "the tier is" bash "$SCRIPTS/branch.sh" M docs/other "$(intent)"
