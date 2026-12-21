@@ -3,7 +3,7 @@
 branch: docs/repo/l-chunk-threshold-study
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: e21a5e9
 started: 2026-12-21T09:47:03Z
 verify_red_streak: 0
@@ -46,3 +46,5 @@ Constraints: the sessions of one task are paired by `task_id`; the small sample 
 - 2026-12-21T10:51:41Z close-review-5647896: .git/overload/kept/docs/repo/l-chunk-threshold-study/close-review-5647896.md
 - 2026-12-21T10:51:41Z final review round 1 (new count, after the transcripts) on 5647896: 0 blocking
 - 2026-12-21T11:00:39Z human at checkpoint: 'applica i ritocchi, tieni tutte le voci e integra'
+- 2026-12-21T11:12:29Z close-review-0a9dc8e: .git/overload/kept/docs/repo/l-chunk-threshold-study/close-review-0a9dc8e.md
+- 2026-12-21T11:12:29Z final review round 2 on 0a9dc8e: 0 blocking
