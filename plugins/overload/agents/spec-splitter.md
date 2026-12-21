@@ -14,7 +14,7 @@ The spec's path and the explorer's map (a path): a reviewed L spec, to split int
 
 ## Rules
 
-- **The fewest chunks.** Each stays under about 6–7 files touched or 10–15 test cases. An L holds about 5 chunks: more is beyond an L.
+- **The fewest chunks.** Each stays under about 6–7 files touched or 10–15 test cases. An L holds about 10 chunks: more is beyond an L.
 - **Each chunk leaves the repository green by itself**, after its commit: no chunk relies on a later one to compile or to pass.
 - **Each chunk has a type.** Test-first: new or changed public behavior, domain logic, a bug, whose tests fail at runtime against its stubs. Tests only: tests with their fixtures and helpers, no other file, for behavior earlier chunks or the repository already have: with no code to write, its tests cannot fail first. No test-first: a refactor (existing tests stay green unchanged), wiring, docs, config, and a chunk whose code is only declarations (types, interfaces): its stub is already its code, and its tests fail only in the type checker, which the red check does not run. A chunk the spec says has no red at runtime is no test-first. A chunk whose tests all run outside `check` (end-to-end) has its red at runtime through their own command: it is test-first like any other.
 - **A changed signature is named.** A test-first chunk that changes the signature of an existing declaration (a constructor, a parameter list) lists it after `signatures:`: the test-author cannot stub it.

@@ -517,7 +517,7 @@ test_restart_turns_a_spec_task_into_a_plan_task() {
   printf 'the map\n' >"$WORK/map.md"
   bash "$SCRIPTS/journal.sh" keep map "$WORK/map.md" >/dev/null
   bash "$SCRIPTS/journal.sh" set phase l/checkpoint
-  out="$(bash "$SCRIPTS/restart.sh" --plan "seven chunks")"
+  out="$(bash "$SCRIPTS/restart.sh" --plan "twelve chunks")"
   [[ "$out" == *"tier P, phase p/plan: a new plan"* ]] || fail "$out"
   expect_eq "$(bash "$SCRIPTS/journal.sh" get tier)" P
   expect_eq "$(bash "$SCRIPTS/journal.sh" get phase)" p/plan
@@ -528,13 +528,13 @@ test_restart_turns_a_spec_task_into_a_plan_task() {
   [[ "$out" == *"The spec's draft stays as .workflow/specs/s.md"* ]] || fail "$out"
   [[ ! -e .git/overload/kept/feature/greet/default-name/spec.md ]] || fail "the draft is kept under the state folder"
   [[ -f "$(sed -n 's/^- .* map: //p' .workflow/journal.md)" ]] || fail "the map is gone"
-  [[ "$(cat .workflow/journal.md)" == *"tier P: seven chunks"* ]] || fail "reason not logged"
+  [[ "$(cat .workflow/journal.md)" == *"tier P: twelve chunks"* ]] || fail "reason not logged"
   # No spec on disk: no draft.
   leave_task
   rm -f .workflow/specs/s.md
   open_l_task feature/greet/other
   bash "$SCRIPTS/journal.sh" set spec .workflow/specs/s.md
-  out="$(bash "$SCRIPTS/restart.sh" --plan "seven chunks")"
+  out="$(bash "$SCRIPTS/restart.sh" --plan "twelve chunks")"
   expect_eq "$(bash "$SCRIPTS/journal.sh" get draft)" ""
   [[ "$out" != *"draft"* ]] || fail "$out"
 }
@@ -585,7 +585,7 @@ test_restart_to_a_plan_takes_only_a_spec_task_before_its_approval() {
 draft_to_plan() {
   open_l_task
   write_spec draft "- [ ] 1. Greet (test-first): a.ts"
-  bash "$SCRIPTS/restart.sh" --plan "seven chunks" >/dev/null
+  bash "$SCRIPTS/restart.sh" --plan "twelve chunks" >/dev/null
   write_plan approved
   bash "$SCRIPTS/journal.sh" set plan "$PLAN"
 }
