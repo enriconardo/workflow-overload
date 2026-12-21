@@ -180,6 +180,127 @@ class Fields(unittest.TestCase):
             self.assertNotIn(key, record)
 
 
+SPEC_ID = "0b8e4c1a-6f2d-4e3b-9a7c-5d1e2f3a4b5c"
+
+
+class SpecFields(unittest.TestCase):
+    """counted_chunks and spec_id, over the task's events from its last
+    task_open on."""
+
+    def test_the_last_count_the_split_s_chunks_and_the_spec_s_id(self):
+        made = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="spec", phase="l/spec"),
+            event(2, "size_count", A, kind="spec", chunks=2),
+            event(3, "size_count", A, kind="spec", chunks=4),
+            event(4, "merged", A, kind="spec", chunks=4, files=3, added=40, removed=2),
+            event(5, "spec", A, kind="spec", spec_id=SPEC_ID),
+        ])
+        record = made[A]
+        self.assertEqual(record.get("counted_chunks"), 4, "the last size_count wins")
+        self.assertEqual(record.get("size"), {"chunks": 4, "files": 3, "added": 40, "removed": 2})
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+    def test_a_malformed_spec_id_is_left_out(self):
+        for bad in ("x", SPEC_ID.upper()):
+            with self.subTest(spec_id=bad):
+                record = make([
+                    event(0, "command", name="task"),
+                    event(1, "task_open", A, kind="spec", phase="l/spec"),
+                    event(2, "spec", A, kind="spec", spec_id=bad),
+                ])[A]
+                self.assertNotIn("spec_id", record)
+
+    def test_the_last_well_formed_spec_id_wins_over_a_later_malformed_one(self):
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="spec", phase="l/spec"),
+            event(2, "spec", A, kind="spec", spec_id=SPEC_ID),
+            event(3, "phase", A, kind="spec", name="l/spec-review", spec_id="x"),
+        ])[A]
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+    def test_the_last_of_two_well_formed_spec_ids_wins(self):
+        first = "1d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a"
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="spec", phase="l/spec"),
+            event(2, "spec", A, kind="spec", spec_id=first),
+            event(3, "spec", A, kind="spec", spec_id=SPEC_ID),
+        ])[A]
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+    def test_a_malformed_size_count_is_left_out(self):
+        for bad in ("03", "x", True, False):
+            with self.subTest(chunks=bad):
+                made = telemetry.records([
+                    event(0, "command", name="task"),
+                    event(1, "task_open", A, kind="spec", phase="l/spec"),
+                    event(2, "size_count", A, kind="spec", chunks=bad),
+                ], "session-1", at(59), INSTALL, "", None, None)
+                record = {r["task_id"]: r for r in made}[A]
+                self.assertNotIn("counted_chunks", record)
+                schema.validate(record)
+
+    def test_no_size_count_leaves_counted_chunks_out(self):
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="spec", phase="l/spec"),
+            event(2, "spec", A, kind="spec", spec_id=SPEC_ID),
+            event(3, "merged", A, kind="spec", chunks=3, files=1, added=5, removed=0),
+        ])[A]
+        self.assertNotIn("counted_chunks", record)
+
+    def test_a_fresh_session_takes_the_id_from_its_command(self):
+        record = make([
+            event(0, "session_start", A, kind="spec", source="startup", spec_id=SPEC_ID),
+            event(1, "command", A, kind="spec", name="task", phase="l/spec", spec_id=SPEC_ID),
+            event(2, "phase", A, kind="spec", name="l/spec-review"),
+            event(3, "phase", A, kind="spec", name="l/checkpoint"),
+        ])[A]
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+    def test_a_resumed_session_takes_the_id_from_its_start(self):
+        record = make([
+            event(0, "session_start", A, kind="spec", source="resume", phase="l/spec",
+                  spec_id=SPEC_ID),
+            event(5, "phase", A, kind="spec", name="l/spec-review"),
+        ], ended=at(15))[A]
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+    def test_a_build_takes_the_id_from_its_task_open(self):
+        record = make([
+            event(0, "command", name="build"),
+            event(1, "task_open", A, kind="build", phase="l/chunk-1/test", spec_id=SPEC_ID),
+            event(2, "phase", A, kind="build", name="l/chunk-1/implement"),
+        ])[A]
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+        self.assertNotIn("counted_chunks", record)
+
+    def test_a_restart_to_a_plan_carries_neither_field(self):
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="spec", phase="l/spec"),
+            event(2, "size_count", A, kind="spec", chunks=3),
+            event(3, "spec", A, kind="spec", spec_id=SPEC_ID),
+            event(4, "task_open", A, kind="plan", phase="p/plan", **{"from": "restart"}),
+            event(5, "phase", A, kind="plan", name="p/plan"),
+        ])[A]
+        self.assertNotIn("counted_chunks", record)
+        self.assertNotIn("spec_id", record)
+
+    def test_a_restart_to_a_spec_counts_from_its_task_open_on(self):
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, kind="s", phase="s/implement"),
+            event(2, "task_open", A, kind="spec", phase="l/spec", **{"from": "restart"}),
+            event(3, "spec", A, kind="spec", spec_id=SPEC_ID),
+            event(4, "size_count", A, kind="spec", chunks=2),
+        ])[A]
+        self.assertEqual(record.get("counted_chunks"), 2)
+        self.assertEqual(record.get("spec_id"), SPEC_ID)
+
+
 # --- transcripts --------------------------------------------------------------
 
 def ts(minute, second=0):

@@ -287,6 +287,9 @@ def checkpoints(entered):
     return {"go": go, "changes": changes, "back_to": back}
 
 
+SPEC_ID_FORM = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
 def run_fields(events, spans, session_start):
     """The run record's own fields, from the task's events in the session."""
     def named(name):
@@ -335,6 +338,18 @@ def run_fields(events, spans, session_start):
     merged = named("merged")
     if merged:
         fields["size"] = {k: count(merged[-1].get(k)) for k in ("chunks", "files", "added", "removed")}
+    opens = [i for i, e in enumerate(events) if e.get("event") == "task_open"]
+    recent = events[opens[-1]:] if opens else events
+    counts = [e for e in recent if e.get("event") == "size_count"]
+    if counts:
+        value = counts[-1].get("chunks")
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            fields["counted_chunks"] = value
+    for e in reversed(recent):
+        value = e.get("spec_id")
+        if isinstance(value, str) and SPEC_ID_FORM.match(value):
+            fields["spec_id"] = value
+            break
     fields["compactions"] = sum(e.get("source") == "compact" for e in named("session_start"))
     if session_start and session_start.get("source") in OPENERS and session_start.get("phase") \
             and session_start in events:

@@ -1,0 +1,37 @@
+# Task journal
+
+branch: feature/scripts/spec-chunk-count
+tier: L
+command: build
+phase: l/chunk-2/test
+base: c964ce6
+started: 2026-12-21T16:14:59Z
+verify_red_streak: 0
+spec: .workflow/specs/2026-12-21-spec-chunk-count.md
+approved: c964ce6
+
+## Intent
+
+Build the approved spec .workflow/specs/2026-12-21-spec-chunk-count.md: its *Why*, *What* and *Decisions* hold the intent.
+
+## Open findings
+
+- chunk 1 review round 1, code finding rejected: `counted_chunks` uses `count()` with no upper bound, so a count above the server's MAX_INT (10**12) gets the whole run record refused with 400. Rejected because the spec says "`count()` as for `size`", and `size` behaves the same way today. A bound belongs to `count()` itself, for both fields: for the human.
+
+## Lesson candidates
+
+## Backlog candidates
+
+- `telemetry.py`'s `count()` keeps any int >= 0, while `schema.py`'s INT caps at MAX_INT (10**12): an out-of-range `size` or `counted_chunks` gets the whole run record refused (400), never retried. Leave such a value out (or clamp it) in `count()`.
+
+## Log
+
+- 2026-12-21T16:14:59Z opened on c964ce6 of main
+- 2026-12-21T16:17:38Z red check skipped: no run_tests in the config
+- 2026-12-21T16:28:51Z chunk-1-review-8b30f6440d17: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-1-review-8b30f6440d17.md
+- 2026-12-21T16:28:51Z step review chunk 1 round 1 on 8b30f6440d17f554746ab6507946af299c337a1a: 4 findings
+- 2026-12-21T16:43:19Z chunk 1: malformed size_count test sided with the spec ('A malformed value is left out, never sent'): counted_chunks left out, not 0
+- 2026-12-21T16:55:58Z chunk-1-review-31e62f437f67: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-1-review-31e62f437f67.md
+- 2026-12-21T16:55:58Z step review chunk 1 round 2 on 31e62f437f675813dce48d8cbe8b660f7654e51e: 1 findings
+- 2026-12-21T17:01:56Z chunk-1-review-18b44485d9c1: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-1-review-18b44485d9c1.md
+- 2026-12-21T17:01:56Z step review chunk 1 round 3 on 18b44485d9c185b4baeea4e59e72ce27223bdebc: 0 findings

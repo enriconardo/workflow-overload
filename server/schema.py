@@ -89,6 +89,8 @@ RUN_OPTIONAL = {
     "lessons": COUNTS,
     "backlog": COUNTS,
     "size": obj({"chunks": INT, "files": INT, "added": INT, "removed": INT}),
+    "counted_chunks": INT,
+    "spec_id": string(36, UUID),
     "tokens": listof(obj({
         "agent": NAME_STR, "model": NAME_STR, "input": INT, "output": INT,
         "cache_read": INT, "cache_write": INT, "cache_write_1h": INT, "calls": INT,
