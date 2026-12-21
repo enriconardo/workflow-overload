@@ -31,7 +31,7 @@ The 5-chunk builds cost $2.41 to $3.47 a chunk (median $3.25), the 6- to 10-chun
 
 ### 2. What grows is the main agent's context, linearly
 
-Every build's main agent starts its first chunk at 66k to 82k tokens and gains 15k to 41k a chunk (median 24k), with no compaction in any build: 311k in the last chunk of b06f3110, 352k at its close. Its calls per chunk stay flat (median 9 to 17.5 a build), so the reads of chunk k grow with k, and the surcharge with the square of the number of chunks: `a × n(n−1)/2`, where `a = calls × growth × $0.20/M` is $0.077 for the median build (16 calls, 24k) and $0.135 for the steepest (d04dddf6, 16.5 calls, 41k). Measured, it is 4% to 12% of a build, $4.03 at most.
+Every build's main agent starts its first chunk at 66k to 82k tokens and gains 15k to 41k a chunk (median 24k), with no compaction in any build: 311k in the last chunk of b06f3110, 352k at its close. Its calls per chunk stay flat (the builds' medians range from 9 to 17.5), so the reads of chunk k grow with k, and the surcharge with the square of the number of chunks: `a × n(n−1)/2`, where `a = calls × growth × $0.20/M` is $0.077 for the median build (16 calls, 24k) and $0.135 for the steepest (d04dddf6, 16.5 calls, 41k). Measured, it is 4% to 12% of a build, $4.03 at most.
 
 The opening and close of a build, besides `close/checkpoint`, grow too: $1.52 to $1.85 at 5 chunks, $1.51 and $2.32 at 6, $2.87 to $3.00 at 8 and 10, mostly `close/review` on a larger diff at a larger context. Two builds of 5 chunks cost about as much in opening and close as one of 10.
 
@@ -45,7 +45,7 @@ Splitting a change of 10 chunks into two items of 5:
 
 One L of 10 chunks therefore saves between −$1.9 (spec work all size-dependent, no revision, the steepest growth) and $6.6 (spec work all fixed, a revision, the median growth); about $2.5 in the middle case (the fixed part, a revision, the median growth), under 10% of a 10-chunk build. Beside the dollars, it saves one spec checkpoint and one revision's checkpoint of the human.
 
-Where splitting pays even in the middle case: `a × n²/4 > $2.5`, past about 11 chunks at the median growth, 9 at the steepest. Where it pays in every case: past about 18 and 14.
+Splitting pays where the surcharge it saves passes what it costs. In the middle case, `a × n²/4 > $4.42` (the fixed part and a revision): past about 15 chunks at the median growth, 11 at the steepest. In every case, `a × n²/4 > $8.50` (a whole spec task and a revision): past about 21 and 16.
 
 ### 4. No sign of the main agent degrading up to 10 chunks
 
@@ -53,7 +53,7 @@ In the 8 builds: the final review's first round found nothing in all of them; no
 
 ### 5. A fresh session within the build pays only after a long wait
 
-A planned fresh session halfway through a 10-chunk build, resuming from the journal and reading back the spec and the diff (assumed about 100k tokens written, $0.80), would save $0.4 (225f7205 + 57d038b2) to $1.8 (b06f3110) of reads in the second half: under 6% of the build, against what the conversation loses. Not worth a rule.
+A planned fresh session halfway through a 10-chunk build, resuming from the journal and reading back the spec and the diff (assumed about 100k tokens written, $0.80), would save $0.4 (225f7205 + 57d038b2) to $1.8 (b06f3110) of reads in the second half: `(context_6 − context_1) × (the main agent's calls in chunks 6 to 10, plus about 15 at the close) × $0.20/M − $0.80`, the session starting chunk 6 at chunk 1's context: under 6% of the build, against what the conversation loses. Not worth a rule.
 
 After a wait over an hour the whole context is written to the cache again, and the price grows with the chunk index: 3 of the 8 builds re-wrote 171k to 287k tokens at `close/checkpoint`, $1.57 to $2.78 for the phase. Two of them are the resumed sessions, whose context (medians 236k and 308k) shows the resume loaded the whole conversation. This is *A cheaper return to a build after a long wait*, with more weight on a larger L.
 
@@ -63,7 +63,7 @@ The triage proposes a plan when the map counts more than about 15 files to chang
 
 ## Recommendation
 
-1. **Raise the threshold to about 10 chunks.** Up to 10, measured: no rise in the cost per chunk, no compaction, no sign of degradation, a saving of about $2.5 an avoided split in the middle case. Past about 11 chunks, splitting pays in the middle case; above 10 nothing is measured.
+1. **Raise the threshold to about 10 chunks.** Up to 10, measured: no rise in the cost per chunk, no compaction, no sign of degradation, a saving of about $2.5 an avoided split in the middle case. Above 10 nothing is measured, and the cost alone would allow more: in the middle case splitting pays only past about 11 chunks at the steepest growth, 15 at the median. The limit is what was measured, not the cost.
 2. **No fresh session within a build by rule.** The long wait's case goes to *A cheaper return to a build after a long wait*.
 3. **Restate the triage's files alarm** with the new threshold, in the same change.
 4. **Check after the next release**, with more builds past 5 chunks: a build past 10, if one comes, tests the extrapolation of 2. and 3.

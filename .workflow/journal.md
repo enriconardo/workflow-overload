@@ -3,7 +3,7 @@
 branch: docs/repo/l-chunk-threshold-study
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: e21a5e9
 started: 2026-12-21T09:47:03Z
 verify_red_streak: 0
@@ -38,3 +38,5 @@ Constraints: the sessions of one task are paired by `task_id`; the small sample 
 - 2026-12-21T09:47:03Z opened on e21a5e9 of main
 - 2026-12-21T09:50:23Z human: 1) ok, study only; 2) ok, docs/studies/; 3) ok, overhead study separate; 4) 'se sei in grado di usare le trascrizioni del progetto <private project> a me va bene'
 - 2026-12-21T09:50:23Z found: no transcript of that project is reachable from the dev container (~/.claude/projects holds only this repo's and the acceptance's): the study uses the run records only
+- 2026-12-21T10:07:20Z close-review-42864f0e1f2a: .git/overload/kept/docs/repo/l-chunk-threshold-study/close-review-42864f0e1f2a.md
+- 2026-12-21T10:07:20Z final review round 1 on 42864f0: 1 blocking
