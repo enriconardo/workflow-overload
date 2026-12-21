@@ -72,7 +72,14 @@ root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 }
 cd "$root" || exit 0
 case "${1:-}" in
-  task | build | setup) telemetry_event command name="$1" phase="$(journal_get phase)" ;;
+  task | build | setup)
+    command_extra=()
+    command_spec="$(journal_get spec)"
+    if [[ -n "$command_spec" ]] && telemetry_on 2>/dev/null; then
+      if spec_id="$(telemetry_spec_id "$command_spec")"; then command_extra=(spec_id="$spec_id"); fi
+    fi
+    telemetry_event command name="$1" phase="$(journal_get phase)" ${command_extra[@]+"${command_extra[@]}"}
+    ;;
 esac
 
 echo "- scripts: $OVERLOAD_SCRIPTS"

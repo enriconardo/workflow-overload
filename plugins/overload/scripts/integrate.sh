@@ -264,9 +264,17 @@ fi
 
 # The task's size, for the telemetry, read before the merge drops the journal.
 size=()
+size_extra=()
 if telemetry_on; then
   chunks=0
-  [[ -z "$spec" ]] || chunks="$(spec_chunks 2>/dev/null | awk -F'\t' '$2 == "done"' | grep -c . || true)"
+  if [[ -n "$spec" ]]; then
+    if [[ "$(journal_get command)" == task ]]; then
+      chunks="$(spec_chunks 2>/dev/null | grep -c . || true)"
+    else
+      chunks="$(spec_chunks 2>/dev/null | awk -F'\t' '$2 == "done"' | grep -c . || true)"
+    fi
+    if spec_id="$(telemetry_spec_id "$spec")"; then size_extra=(spec_id="$spec_id"); fi
+  fi
   read -r files added removed < <(git diff --numstat --no-renames "$(journal_get base)" HEAD -- . ":(exclude)$JOURNAL_FILE" 2>/dev/null |
     awk '{ files++; if ($1 != "-") added += $1; if ($2 != "-") removed += $2 } END { print files + 0, added + 0, removed + 0 }') || true
   size=(chunks="${chunks:-0}" files="${files:-0}" added="${added:-0}" removed="${removed:-0}")
@@ -307,6 +315,6 @@ done
 rm -f "$verified" "$integrated"
 rm -rf "$(state_dir)/kept/$branch" "$(green_lists "$branch")"
 rm -f "$(item_records_dir)/$branch"
-telemetry_event --branch "$branch" merged ${size[@]+"${size[@]}"}
+telemetry_event --branch "$branch" merged ${size[@]+"${size[@]}"} ${size_extra[@]+"${size_extra[@]}"}
 telemetry_task_end "$branch"
 git log -1 --format="integrated '$branch' into '$main' as %h %s"

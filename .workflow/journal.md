@@ -3,7 +3,7 @@
 branch: feature/scripts/spec-chunk-count
 tier: L
 command: build
-phase: l/chunk-3/test
+phase: l/chunk-4/implement
 base: c964ce6
 started: 2026-12-21T16:14:59Z
 verify_red_streak: 0
@@ -40,3 +40,10 @@ Build the approved spec .workflow/specs/2026-12-21-spec-chunk-count.md: its *Why
 - 2026-12-21T17:29:04Z step review chunk 2 round 1 on e203b8c67e757fb9be3988c826cdea5f15d83870: 1 findings
 - 2026-12-21T17:41:36Z chunk-2-review-fddecb3a3aa0: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-2-review-fddecb3a3aa0.md
 - 2026-12-21T17:41:36Z step review chunk 2 round 2 on fddecb3a3aa0ec3334ad3f7a38e7cfb711f8fb90: 0 findings
+- 2026-12-21T17:52:12Z spec correction: Test cases Scripts 5, a build's merged tried with its three chunks done (chunks 3), since integrate.sh refuses a build with a chunk not ticked
+- 2026-12-21T17:52:51Z map: .git/overload/kept/feature/scripts/spec-chunk-count/map.md
+- 2026-12-21T17:53:47Z correction-review-012d6ead7049: .git/overload/kept/feature/scripts/spec-chunk-count/correction-review-012d6ead7049.md
+- 2026-12-21T17:53:47Z correction review round 1 on 012d6ead7049736036a1a02fe7eabda6dbc35327: 0 blocking
+- 2026-12-21T19:26:48Z human approved the spec correction (Scripts 5, build merged with its three chunks done): "si"
+- 2026-12-21T19:40:45Z chunk-3-review-6135b8ddec38: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-3-review-6135b8ddec38.md
+- 2026-12-21T19:40:45Z step review chunk 3 round 1 on 6135b8ddec384691786fb6e988ec5949606f1be1: 0 findings

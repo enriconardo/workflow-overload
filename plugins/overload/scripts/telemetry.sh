@@ -113,8 +113,14 @@ print("\t".join([word("session_id"), word("source"), word("reason")]))
       fork=on background=on
       [[ "${CLAUDE_CODE_FORK_SUBAGENT:-}" != 0 ]] || fork=off
       [[ "${CLAUDE_CODE_DISABLE_BACKGROUND_TASKS:-}" != 1 ]] || background=off
+      start_extra=()
+      start_spec="$(journal_get spec)"
+      if [[ -n "$start_spec" ]]; then
+        if spec_id="$(telemetry_spec_id "$start_spec")"; then start_extra=(spec_id="$spec_id"); fi
+      fi
       telemetry_event session_start source="$source" phase="$(journal_get phase)" \
-        fork_mode="$fork" background_tasks="$background" config_keys="$set_keys"
+        fork_mode="$fork" background_tasks="$background" config_keys="$set_keys" \
+        ${start_extra[@]+"${start_extra[@]}"}
       ;;
     end)
       HOOK_INPUT="$input" python3 "$OVERLOAD_SCRIPTS/telemetry.py" queue "$dir" "$session" "$reason" || exit 0

@@ -20,7 +20,7 @@ The backlog item (`.workflow/backlog.md`): a spec's cost could not be tied to it
 
 The record of a run, for a caller of the server and a reader of the README:
 
-- **`size.chunks`** of a task whose journal has `command: task` and a `spec`: the number of chunks in the spec's *Chunks* at the merge, done or not, which is the split's count. A build keeps the count of its done chunks. `files`, `added`, `removed` are unchanged.
+- **`size.chunks`** of a task whose journal has `command: task` and a `spec`: the number of chunks in the spec's *Chunks* at the merge, done or not, which is the split's count. A build keeps the count of its done chunks, which at its merge is every chunk (`integrate.sh:74-78`). `files`, `added`, `removed` are unchanged.
 - **`counted_chunks`**, optional, an int ≥ 0: the splitter's count at the size step, the `<k>` of the last line matching `^size: ([0-9]+) chunks?(,|$)` (plain ERE) the task logged through `journal.sh log` in the session. A `size: cannot count: …` line emits nothing. Absent when the session logged none.
 - **`spec_id`**, optional, a lowercase UUID string (`schema.py`'s `UUID`): the same value in the records of the spec task and of its build, in every session of either that has a spec in its journal, when both run in the same clone. Absent when the session's task names no spec.
 
@@ -52,6 +52,7 @@ The record of a run, for a caller of the server and a reader of the README:
 - **From the last `task_open` on**: a build's `task_open` is the only event of its first session that holds the id (its `session_start` and `command` run on main, with no journal); a restart to a plan keeps the `task_id`, and its plan record should not carry the spec's counts.
 - **No release in this task**: the human, "nessuna release per ora, la farò più avanti accorpando anche altre modifiche".
 - **The key file is created on demand**, as `install_id` is, rather than at setup: nothing to migrate in a clone that already has telemetry.
+- **A build's `merged` is tried with every chunk done** (correction in the build, chunk 3): `integrate.sh` refuses a build with a chunk not ticked (`integrate.sh:74-78`), so a build cannot merge with two of three chunks done and its done count is always its spec's total at the merge. The case first written, `chunks` 2 at a merge with two of three done, cannot be set up. The human, to this correction: "si".
 
 ## Test cases
 
@@ -61,7 +62,7 @@ Scripts (`tests/scripts.test.sh`):
 - With telemetry off: `journal.sh log "size: 3 chunks, fits one L"`, `journal.sh set spec <path>` and `branch.sh` of a build leave no telemetry folder.
 - `journal.sh set spec .workflow/specs/a.md` with telemetry on: a `spec` event whose `spec_id` is a lowercase UUID; `./.workflow/specs/a.md` gives the same id; another path, another id; a second clone (another telemetry folder) gives another id for the same path.
 - A spec task with a spec of three unchecked chunks, integrated with telemetry on: the `merged` event has `chunks` 3 and the same `spec_id` as the `spec` event.
-- A build of that spec opened with `branch.sh`: its `task_open` carries the same `spec_id`; integrated with two of three chunks done: `merged` has `chunks` 2 and that `spec_id`.
+- A build of that spec opened with `branch.sh`: its `task_open` carries the same `spec_id`; integrated with its three chunks done: `merged` has `chunks` 3 and that `spec_id`.
 - `telemetry.sh start` on a branch whose journal has a spec: `session_start` carries its `spec_id`; on an S task: none.
 - `status.sh task` on a branch whose journal has a spec, telemetry on: its `command` event carries the spec's `spec_id`; telemetry off: no telemetry folder.
 - An acceptance or an S task: no `spec_id` on its events.
@@ -92,5 +93,5 @@ Server (`server/tests/test_schema.py`, `server/tests/records.py`):
 ## Chunks
 - [x] 1. The server accepts `counted_chunks` and `spec_id`, and `run_fields` builds them (test-first): `server/schema.py`, `server/tests/test_schema.py`, `server/tests/records.py`, `plugins/overload/scripts/telemetry.py`, `tests/test_telemetry.py`; cases: Record (all five `run_fields` cases) and Server (all three cases)
 - [x] 2. `telemetry_spec_id`, the `size_count` and `spec` events from `journal.sh`, and the size step's note (test-first): `plugins/overload/scripts/lib.sh`, `plugins/overload/scripts/journal.sh`, `plugins/overload/skills/task/phases/l-plan.md`, `tests/scripts.test.sh`; cases: Scripts 1 (`journal.sh log` of a `size:` line) and Scripts 3 (`journal.sh set spec`, the id's forms)
-- [ ] 3. `spec_id` on the build's `task_open`, `merged`, `command` and `session_start`, and `size.chunks` of a spec task (test-first): `plugins/overload/scripts/branch.sh`, `plugins/overload/scripts/integrate.sh`, `plugins/overload/scripts/status.sh`, `plugins/overload/scripts/telemetry.sh`, `tests/scripts.test.sh`; cases: Scripts 2 (telemetry off, no folder), 4 (spec task `merged`), 5 (build `task_open` and `merged`), 6 (`telemetry.sh start`), 7 (`status.sh task`) and 8 (acceptance or S task, no `spec_id`)
+- [x] 3. `spec_id` on the build's `task_open`, `merged`, `command` and `session_start`, and `size.chunks` of a spec task (test-first): `plugins/overload/scripts/branch.sh`, `plugins/overload/scripts/integrate.sh`, `plugins/overload/scripts/status.sh`, `plugins/overload/scripts/telemetry.sh`, `tests/scripts.test.sh`; cases: Scripts 2 (telemetry off, no folder), 4 (spec task `merged`), 5 (build `task_open` and `merged`), 6 (`telemetry.sh start`), 7 (`status.sh task`) and 8 (acceptance or S task, no `spec_id`)
 - [ ] 4. The README describes the new record fields and the `spec_key` file (no test-first): `README.md`; cases: none
