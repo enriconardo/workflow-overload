@@ -43,3 +43,6 @@ Constraints: the sessions of one task are paired by `task_id`; the small sample 
 - 2026-12-21T10:13:25Z close-review-e87f10c0: .git/overload/kept/docs/repo/l-chunk-threshold-study/close-review-e87f10c0.md
 - 2026-12-21T10:13:25Z final review round 2 on e87f10c: 0 blocking
 - 2026-12-21T10:29:05Z human at checkpoint: asked whether the private project's transcripts would help; on my yes, copied them into the container (outside the repo): back to s/implement to use them
+- 2026-12-21T10:51:41Z close-review-5647896: .git/overload/kept/docs/repo/l-chunk-threshold-study/close-review-5647896.md
+- 2026-12-21T10:51:41Z final review round 1 (new count, after the transcripts) on 5647896: 0 blocking
+- 2026-12-21T11:00:39Z human at checkpoint: 'applica i ritocchi, tieni tutte le voci e integra'
