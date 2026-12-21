@@ -56,7 +56,7 @@ Versions, APIs, a dependency's behavior. Run the `overload:prober` agent with th
 
 ## 3. Size — phase `l/size`
 
-Run the `overload:spec-splitter` agent in count mode, with the spec's path and the map's path (the journal's `map`), and log what it returns: `journal.sh log "size: <k> chunks, <verdict>"`, or `size: cannot count: <what is missing>`. Its chunk lines are a count, not the chunks: they stay out of *Chunks* and `depends_on`, which the split writes (5).
+Run the `overload:spec-splitter` agent in count mode, with the spec's path and the map's path (the journal's `map`), and log what it returns: `journal.sh log "size: <k> chunks, <verdict>"`, or `size: cannot count: <what is missing>`. Keep the line's form: a script reads the count from it. Its chunk lines are a count, not the chunks: they stay out of *Chunks* and `depends_on`, which the split writes (5).
 
 - **Fits one L**: go on to the review, without a question.
 - **Cannot count**: back to 1, to write what it names, without a question.

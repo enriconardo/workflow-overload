@@ -62,6 +62,14 @@ class Accepts(unittest.TestCase):
     def test_a_word_with_a_slash_that_is_no_path(self):
         schema.validate(records.defect(what="the rule says input/output, the agent did otherwise"))
 
+    def test_the_spec_s_counted_chunks_and_id(self):
+        record = records.run()
+        self.assertEqual((record["counted_chunks"], record["spec_id"]), (3, records.SPEC))
+        try:
+            schema.validate(record)
+        except schema.Refused as refused:
+            self.fail("refused with %s: %s" % (refused.status, refused.reason))
+
 
 class Fixtures(unittest.TestCase):
     def test_every_release_s_records_stay_accepted(self):
@@ -157,6 +165,15 @@ class RefusesMalformed(unittest.TestCase):
 
     def test_both_tokens_and_tokens_error(self):
         self.assert_malformed(records.run(tokens_error="transcript_missing"))
+
+    def test_a_bad_counted_chunks(self):
+        self.assert_malformed(records.run(counted_chunks=-1))
+        self.assert_malformed(records.run(counted_chunks="3"))
+        self.assert_malformed(records.run(counted_chunks=3.5))
+
+    def test_a_spec_id_that_is_not_a_lowercase_uuid(self):
+        self.assert_malformed(records.run(spec_id="abc"))
+        self.assert_malformed(records.run(spec_id=records.SPEC.upper()))
 
 
 class Filter(unittest.TestCase):

@@ -311,6 +311,24 @@ telemetry_uuid() {
   python3 -c 'import uuid; print(uuid.uuid4())'
 }
 
+# telemetry_spec_id <path>: prints the spec's id, an HMAC of its path under
+# the clone's spec_key, written when missing; prints nothing and fails when
+# the telemetry folder cannot be had. Call it only under telemetry_on.
+telemetry_spec_id() {
+  local dir path="$1"
+  dir="$(telemetry_dir)" || return 1
+  mkdir -p "$dir" 2>/dev/null || return 1
+  [[ -s "$dir/spec_key" ]] || { telemetry_uuid >"$dir/spec_key"; } 2>/dev/null || return 1
+  [[ -s "$dir/spec_key" ]] || return 1
+  while [[ "$path" == ./* ]]; do path="${path#./}"; done
+  python3 - "$dir/spec_key" "$path" 2>/dev/null <<'PY' || return 1
+import hashlib, hmac, sys, uuid
+key = open(sys.argv[1], encoding="utf-8").read().strip()
+digest = hmac.new(key.encode(), sys.argv[2].encode(), hashlib.sha256).digest()
+print(uuid.UUID(bytes=digest[:16], version=4))
+PY
+}
+
 # telemetry_task_id <dir> <branch>: the task's random id, made by its first
 # event, kept until its merge; the file's second line is the task's kind, as
 # the journal says it at each event, for the events after the merge and

@@ -1189,6 +1189,284 @@ test_telemetry_reads_every_review_log_form() {
   expect_eq "$(t_field review chunk)" $'null\nnull\nnull\n4\nnull'
 }
 
+test_telemetry_records_the_size_step_s_count() {
+  t_on
+  open_l_task
+  bash "$SCRIPTS/journal.sh" log "size: 3 chunks, fits one L"
+  bash "$SCRIPTS/journal.sh" log "size: 1 chunk, fits one L"
+  bash "$SCRIPTS/journal.sh" log "size: 12 chunksmith"
+  bash "$SCRIPTS/journal.sh" log "size: cannot count: the map"
+  bash "$SCRIPTS/journal.sh" log "size: 5 chunks"
+  expect_eq "$(t_field size_count chunks)" $'3\n1\n5'
+  expect_eq "$(t_field size_count task_id | sort -u)" "$(head -n 1 "$(t_dir)/tasks/feature/greet/default-name")" "the task's id on each"
+  # The form the size step logs, as phases/l-plan.md writes it.
+  local form
+  form="$(grep -oE 'journal\.sh log "size: <k> chunks?, <verdict>"' "$SCRIPTS/../skills/task/phases/l-plan.md" | head -n 1)"
+  [[ -n "$form" ]] || fail "the size step's log line is gone from l-plan.md"
+  form="${form#journal.sh log \"}"
+  form="${form%\"}"
+  form="${form//<k>/7}"
+  bash "$SCRIPTS/journal.sh" log "${form//<verdict>/split in two}"
+  expect_eq "$(t_field size_count chunks | tail -n 1)" 7 "the phase's form"
+}
+
+# spec_hmac <key file> <path>: the spec id the spec defines, under the key
+# file's content as it is and trimmed, a line each.
+spec_hmac() {
+  python3 - "$1" "$2" <<'PY'
+import hashlib, hmac, sys, uuid
+raw = open(sys.argv[1], encoding="utf-8").read()
+for key in dict.fromkeys([raw, raw.strip()]):
+    digest = hmac.new(key.encode(), sys.argv[2].encode(), hashlib.sha256).digest()
+    print(uuid.UUID(bytes=digest[:16], version=4))
+PY
+}
+
+test_telemetry_records_the_spec_s_id() {
+  t_on
+  open_l_task
+  mkdir -p .workflow/specs
+  echo "# A" >.workflow/specs/a.md
+  echo "# B" >.workflow/specs/b.md
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md
+  bash "$SCRIPTS/journal.sh" set spec ./.workflow/specs/a.md
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/b.md
+  mapfile -t ids < <(t_field spec spec_id)
+  expect_eq "${#ids[@]}" 3 "a spec event per set: ${ids[*]}"
+  local uuid='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+  [[ "${ids[0]}" =~ $uuid ]] || fail "spec_id: ${ids[0]}"
+  expect_eq "${ids[1]}" "${ids[0]}" "a leading ./ is the same path"
+  [[ "${ids[2]}" =~ $uuid && "${ids[2]}" != "${ids[0]}" ]] || fail "another path, the same id or no id: ${ids[2]}"
+  [[ "$(cat "$(t_dir)/spec_key")" =~ ^[0-9a-f-]{36}$ ]] || fail "spec_key: $(cat "$(t_dir)/spec_key")"
+  [[ $'\n'"$(spec_hmac "$(t_dir)/spec_key" .workflow/specs/a.md)"$'\n' == *$'\n'"${ids[0]}"$'\n'* ]] ||
+    fail "not the HMAC of the path under spec_key: ${ids[0]}"
+  expect_eq "$(t_field spec task_id | sort -u)" "$(head -n 1 "$(t_dir)/tasks/feature/greet/default-name")" "the task's id on each"
+  # A second clone: another telemetry folder, another key, another id.
+  cp -R "$REPO" "$WORK/clone"
+  cd "$WORK/clone" || fail "no clone"
+  rm -rf "$(t_dir)"
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md
+  other="$(t_field spec spec_id)"
+  [[ "$other" =~ $uuid && "$other" != "${ids[0]}" ]] || fail "the second clone's id: $other"
+  [[ "$(cat "$(t_dir)/spec_key")" != "$(cat "$REPO/.git/overload/telemetry/spec_key")" ]] || fail "one key for two clones"
+}
+
+test_telemetry_spec_id_prints_the_id_or_fails() {
+  t_on
+  source_lib
+  [[ ! -e "$(t_dir)/spec_key" ]] || fail "a key before any call"
+  id="$(telemetry_spec_id .workflow/specs/a.md)"
+  [[ -s "$(t_dir)/spec_key" ]] || fail "no key written"
+  [[ $'\n'"$(spec_hmac "$(t_dir)/spec_key" .workflow/specs/a.md)"$'\n' == *$'\n'"$id"$'\n'* ]] ||
+    fail "not the HMAC of the path under spec_key: $id"
+  expect_eq "$(telemetry_spec_id ./.workflow/specs/a.md)" "$id" "a leading ./"
+  key="$(cat "$(t_dir)/spec_key")"
+  expect_eq "$(telemetry_spec_id .workflow/specs/a.md)" "$id" "the key kept"
+  expect_eq "$(cat "$(t_dir)/spec_key")" "$key" "the key rewritten"
+  rm -rf "$(t_dir)"
+  touch "$(t_dir)"
+  if out="$(telemetry_spec_id .workflow/specs/a.md 2>/dev/null)"; then
+    fail "succeeded with no telemetry folder: $out"
+  fi
+  expect_eq "$out" "" "printed with no telemetry folder"
+}
+
+# set_spec_quietly <label>: `journal.sh set spec .workflow/specs/a.md`, which
+# exits 0 and prints nothing on stderr; its stdout in $WORK/<label>.out.
+set_spec_quietly() {
+  local status=0
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md >"$WORK/$1.out" 2>"$WORK/$1.err" || status=$?
+  expect_eq "$status" 0 "$1: the exit status"
+  expect_eq "$(cat "$WORK/$1.err")" "" "$1: stderr"
+}
+
+test_telemetry_spec_id_s_failure_leaves_journal_set_spec_as_it_is() {
+  t_on
+  open_l_task
+  mkdir -p .workflow/specs
+  echo "# A" >.workflow/specs/a.md
+  # A spec_key that is not valid UTF-8.
+  printf '\xff\xfe\x80key\n' >"$(t_dir)/spec_key"
+  set_spec_quietly bad-key
+  expect_eq "$(t_field spec spec_id)" "" "a spec event under a key that is not UTF-8"
+  # A telemetry folder that exists but takes no new file: root writes in it
+  # all the same, so the case needs another user.
+  rm -f "$(t_dir)/spec_key"
+  if ((EUID != 0)); then
+    chmod a-w "$(t_dir)"
+    local status=0
+    bash "$SCRIPTS/journal.sh" set spec .workflow/specs/a.md >"$WORK/read-only.out" 2>"$WORK/read-only.err" || status=$?
+    chmod u+w "$(t_dir)"
+    expect_eq "$status" 0 "read-only: the exit status"
+    expect_eq "$(cat "$WORK/read-only.err")" "" "read-only: stderr"
+    [[ ! -e "$(t_dir)/spec_key" ]] || fail "a key written in a read-only folder"
+    expect_eq "$(t_field spec spec_id)" "" "a spec event with no key to be had"
+  fi
+  # Telemetry left the output as it was: the same as a set that emits.
+  set_spec_quietly sound
+  [[ "$(t_field spec spec_id)" =~ ^[0-9a-f-]{36}$ ]] || fail "no spec event once the key can be had: $(t_field spec spec_id)"
+  expect_eq "$(cat "$WORK/bad-key.out")" "$(cat "$WORK/sound.out")" "the output under a bad key"
+  if ((EUID != 0)); then
+    expect_eq "$(cat "$WORK/read-only.out")" "$(cat "$WORK/sound.out")" "the output in a read-only folder"
+  fi
+}
+
+# The form of a spec_id: a lowercase version-4 UUID.
+SPEC_ID_FORM='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+
+# t_spec_ids: session-1's events that carry a spec_id, a line each:
+# `<event> <spec_id>`.
+t_spec_ids() {
+  python3 - "$(t_dir)/events/session-1.jsonl" <<'PY'
+import json, sys
+try:
+    lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+except FileNotFoundError:
+    lines = []
+for line in lines:
+    record = json.loads(line)
+    if "spec_id" in record:
+        print(record["event"], record["spec_id"])
+PY
+}
+
+# spec_task_merged: in session-1, telemetry on, a spec task whose approved
+# spec of three unticked chunks is integrated into main.
+spec_task_merged() {
+  t_on
+  open_l_task
+  write_spec approved "- [ ] 1. Greet (no test-first): a.ts" "- [ ] 2. Wire (no test-first): b.ts" "- [ ] 3. Name (no test-first): c.ts"
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'docs(greet): spec')" >/dev/null
+  out="$(bash "$SCRIPTS/integrate.sh")"
+  [[ "$out" == *"integrated"* ]] || fail "the spec task: $out"
+}
+
+test_telemetry_a_spec_task_s_merge_counts_its_spec_s_chunks_and_names_it() {
+  spec_task_merged
+  id="$(t_field spec spec_id)"
+  [[ "$id" =~ $SPEC_ID_FORM ]] || fail "the spec event's spec_id: $id"
+  expect_eq "$(t_field merged chunks)" 3 "the split's count, done or not"
+  expect_eq "$(t_field merged spec_id)" "$id" "the merge's spec_id"
+}
+
+test_telemetry_a_build_carries_its_spec_s_id_from_its_opening_to_its_merge() {
+  spec_task_merged
+  id="$(t_field spec spec_id)"
+  [[ "$id" =~ $SPEC_ID_FORM ]] || fail "the spec event's spec_id: $id"
+  export CLAUDE_CODE_SESSION_ID=session-2
+  bash "$SCRIPTS/branch.sh" --build feature/greet/build .workflow/specs/s.md >/dev/null
+  expect_eq "$(t_field task_open command session-2)" build
+  expect_eq "$(t_field task_open spec_id session-2)" "$id" "the build's task_open, the spec task's id"
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  expect_eq "$(t_field command spec_id session-2)" "$id" "the build's command"
+  tick 1 2 3
+  sed -i.bak 's/^status: approved/status: done/' .workflow/specs/s.md && rm .workflow/specs/s.md.bak
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'feat(greet): build')" >/dev/null
+  out="$(bash "$SCRIPTS/integrate.sh")"
+  [[ "$out" == *"integrated"* ]] || fail "the build: $out"
+  expect_eq "$(t_field merged chunks session-2)" 3 "the build's done chunks"
+  expect_eq "$(t_field merged spec_id session-2)" "$id" "the build's merge"
+}
+
+test_telemetry_start_carries_the_spec_s_id_of_the_journal() {
+  t_on
+  open_l_task
+  write_spec draft "- [ ] 1. Greet (no test-first): a.ts"
+  id="$(t_field spec spec_id)"
+  [[ "$id" =~ $SPEC_ID_FORM ]] || fail "the spec event's spec_id: $id"
+  t_hook start session-2 resume >/dev/null
+  expect_eq "$(t_field session_start spec_id session-2)" "$id" "a resumed session"
+  t_hook start session-3 fork >/dev/null
+  expect_eq "$(t_field session_start spec_id session-3)" "$id" "a forked session"
+}
+
+test_telemetry_a_command_carries_the_spec_s_id_of_the_journal() {
+  t_on
+  open_l_task
+  write_spec draft "- [ ] 1. Greet (no test-first): a.ts"
+  id="$(t_field spec spec_id)"
+  [[ "$id" =~ $SPEC_ID_FORM ]] || fail "the spec event's spec_id: $id"
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  expect_eq "$(t_field command name)" task
+  expect_eq "$(t_field command spec_id)" "$id" "the command on the spec task's branch"
+}
+
+test_telemetry_off_writes_no_folder_for_a_spec() {
+  export CLAUDE_CODE_SESSION_ID=session-1
+  approved_spec_on_main "- [ ] 1. Greet (no test-first): a.ts"
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  bash "$SCRIPTS/branch.sh" --build feature/greet/build .workflow/specs/s.md >/dev/null
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get spec)" .workflow/specs/s.md
+  bash "$SCRIPTS/journal.sh" log "size: 3 chunks, fits one L"
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/s.md
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  t_hook start session-1 resume >/dev/null
+  tick 1
+  sed -i.bak 's/^status: approved/status: done/' .workflow/specs/s.md && rm .workflow/specs/s.md.bak
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'feat(greet): build')" >/dev/null
+  out="$(bash "$SCRIPTS/integrate.sh")"
+  [[ "$out" == *"integrated"* ]] || fail "the build: $out"
+  [[ ! -e "$(git rev-parse --git-common-dir)/overload/telemetry" ]] || fail "written with telemetry off: $(ls -R "$(t_dir)")"
+}
+
+test_telemetry_an_s_task_s_events_carry_no_spec_id() {
+  t_on
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  open_task
+  t_hook start session-1 resume >/dev/null
+  bash "$SCRIPTS/status.sh" task >/dev/null
+  verified_commit "more"
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  expect_eq "$(t_field session_start source)" resume
+  expect_eq "$(t_field merged chunks)" 0 "an S task's chunks"
+  expect_eq "$(t_spec_ids)" "" "an S task's events"
+}
+
+test_telemetry_an_acceptance_s_events_carry_no_spec_id() {
+  t_on
+  local plan=.workflow/plans/p.md
+  mkdir -p .workflow/plans
+  cat >"$plan" <<'EOF'
+---
+status: approved
+inputs: none
+---
+
+# Greet by name
+
+## Requirements
+
+### Greet
+- GREET-01. Greet by name. — verify: test; acceptance
+
+## Items
+- [x] 1. Name (S estimated): greet by name; covers GREET-01; depends on —
+
+## Acceptance
+- [ ] GREET-01: a fresh clone; run greet with a name; it says hello, Ada.
+EOF
+  git add -A && git commit -qm "docs(greet): plan built"
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  bash "$SCRIPTS/branch.sh" --build test/greet/acceptance "$plan" >/dev/null
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get tier)" A
+  bash "$SCRIPTS/status.sh" build >/dev/null
+  t_hook start session-1 resume >/dev/null
+  sed -i.bak 's/^- \[ \] GREET-01:/- [x] GREET-01:/; s/^status: approved/status: done/' "$plan" && rm "$plan.bak"
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'docs(greet): accepted')" >/dev/null
+  bash "$SCRIPTS/verify.sh" --integrate >/dev/null
+  bash "$SCRIPTS/journal.sh" set phase close/integrate
+  out="$(bash "$SCRIPTS/integrate.sh")"
+  [[ "$out" == *"integrated"* ]] || fail "the acceptance: $out"
+  expect_eq "$(t_field task_open command)" build
+  expect_eq "$(t_field merged chunks)" 0 "an acceptance's chunks"
+  expect_eq "$(t_spec_ids)" "" "an acceptance's events"
+}
+
 test_telemetry_records_a_refusal_without_its_message() {
   t_on
   expect_fail "the tier is" bash "$SCRIPTS/branch.sh" M docs/other "$(intent)"

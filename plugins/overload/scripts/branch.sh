@@ -300,7 +300,11 @@ mkdir -p "$(dirname "$JOURNAL_FILE")"
 [[ -z "$map" ]] || bash "$OVERLOAD_SCRIPTS/journal.sh" keep map "$map" >/dev/null
 [[ -z "$item" ]] || record_item "$plan" "$item" "$command"
 [[ -z "$acceptance" ]] || record_item "$plan" acceptance build
-telemetry_event task_open tier="$tier" phase="$phase" command="$command"
+task_open_extra=()
+if [[ "$command" == build && -n "$spec" ]] && telemetry_on 2>/dev/null; then
+  if spec_id="$(telemetry_spec_id "$spec")"; then task_open_extra=(spec_id="$spec_id"); fi
+fi
+telemetry_event task_open tier="$tier" phase="$phase" command="$command" ${task_open_extra[@]+"${task_open_extra[@]}"}
 
 echo "On '$branch', tier $tier; the journal is $JOURNAL_FILE."
 if [[ -n "$item" ]]; then

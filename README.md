@@ -169,7 +169,7 @@ Branch names and commit messages follow the project's rules (its CLAUDE.md, its 
 | `.workflow/reference/` | the working tree, briefly | the test-author's throwaway model of a type-level case; deleted before its suite is recorded |
 | `.git/overload/` | the clone | the verified tree, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge |
 | `refs/overload/suite/<branch>/<n>` | the clone | the test-author's recorded suites, outside every branch; deleted at the merge |
-| `.git/overload/telemetry/` | the clone | with `telemetry` on: the clone's `install_id`, each task's id, the sessions' events, the defect reports held for your go, and the records sent and refused ([Telemetry](#telemetry)) |
+| `.git/overload/telemetry/` | the clone | with `telemetry` on: the clone's `install_id`, the `spec_key` of the specs' ids, each task's id, the sessions' events, the defect reports held for your go, and the records sent and refused ([Telemetry](#telemetry)) |
 
 ## The workflow explained
 
@@ -345,17 +345,17 @@ Off by default. With `telemetry = true` in `.workflow/config`, the plugin sends 
 | `effort`, `fork_mode`, `background_tasks` | the session's effort level, and two Claude Code settings that change the main agent's waits |
 | `config_keys` | the keys the config sets, not their values |
 
-A **run record**, one per task and session: the kind of task; its outcome (`merged`, `abandoned`, `open`); each phase entered, how often, with its active and wall seconds; the review rounds and their counts of findings; escalations; verify's and the red check's greens and reds; the scripts' refusals, by file and line, without their message; the hook's denials; the checkpoints' go and changes; the lessons and backlog items proposed and kept; the size of the change (chunks, files, lines added and removed); tokens per agent, model and phase, read from the session's transcripts; the main agent's context and its calls by kind; compactions; whether the session resumed a task.
+A **run record**, one per task and session: the kind of task; its outcome (`merged`, `abandoned`, `open`); each phase entered, how often, with its active and wall seconds; the review rounds and their counts of findings; escalations; verify's and the red check's greens and reds; the scripts' refusals, by file and line, without their message; the hook's denials; the checkpoints' go and changes; the lessons and backlog items proposed and kept; the size of the change (chunks, files, lines added and removed; for a spec task, the chunks are its spec's at the split, and the size step's count goes beside them); tokens per agent, model and phase, read from the session's transcripts; the main agent's context and its calls by kind; compactions; whether the session resumed a task; for a spec task and its build, `spec_id`, an HMAC of the spec's path under a key that never leaves the clone, the same for both.
 
 A **defect report**, where an agent met a rule of the plugin that failed: the phase and agent, the plugin's file, the rule as a passage of that file, a category, and two short texts, `what` happened and the `workaround`, written in the plugin's terms: a file, function, route or test of the project becomes `<file>`, `<function>`, `<route>`, `<test>`. The script refuses a report with an email, a URL or a name of the project in the form of a path, file or function, and so does the server. Each report is shown to you before it leaves, at the task's checkpoint, or in the task's last message when met after it; you may drop any. A workaround that changed your result is among the checkpoint's decisions in any case.
 
-**Never sent**: code and diffs, commit messages, spec and journal text, your words, command output, file or branch names of the project. None of it is needed to fix the plugin.
+**Never sent**: code and diffs, commit messages, spec and journal text, your words, command output, file or branch names of the project. The spec's name is not sent either: `spec_id` is a keyed hash of it. None of it is needed to fix the plugin.
 
 **Where and for how long.** To `https://overload.enriconardo.com`, the maintainer's own server, at each session's end, by a detached process that never delays Claude Code. The server stores no IP address. Records are deleted after 12 months, but the structured fields of a defect report once resolved or rejected (no text of yours), kept so that a regression shows.
 
-**Seeing it.** In the clone's telemetry folder, `.git/overload/telemetry/`: `sent/` holds every record sent in the last 30 days, as sent; `rejected/` those the server refused, whose count `status.sh` prints; `held/` the reports waiting for your go, dropped after 30 days.
+**Seeing it.** In the clone's telemetry folder, `.git/overload/telemetry/`: `spec_key` is the key of `spec_id`; `sent/` holds every record sent in the last 30 days, as sent; `rejected/` those the server refused, whose count `status.sh` prints; `held/` the reports waiting for your go, dropped after 30 days.
 
-**Erasing it.** Send the maintainer the id in `.git/overload/telemetry/install_id`: every record of that clone is deleted. Deleting the file starts a new id.
+**Erasing it.** Send the maintainer the id in `.git/overload/telemetry/install_id`: every record of that clone is deleted. Deleting the file starts a new id; deleting `spec_key` starts new spec ids.
 
 > **TODO**, while the maintainer is the only user, before anyone else turns it on: name the data controller and where the server stands; state the legal basis; ask consent per person rather than per repo (today one person's committed key opts in everyone who clones); a self-service erasure, `telemetry.sh forget`.
 

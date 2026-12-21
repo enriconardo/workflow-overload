@@ -67,6 +67,11 @@ case "${1:-}" in
     (($# == 3)) || usage
     set_value "$2" "$3"
     [[ "$2" != phase ]] || telemetry_event phase name="$3"
+    if [[ "$2" == spec ]] && telemetry_on 2>/dev/null; then
+      if spec_id="$(telemetry_spec_id "$3")"; then
+        telemetry_event spec spec_id="$spec_id"
+      fi
+    fi
     ;;
   inc)
     (($# == 2)) || usage
@@ -84,6 +89,8 @@ case "${1:-}" in
       telemetry_event review review="${BASH_REMATCH[1]}" round="${BASH_REMATCH[2]}" count="${BASH_REMATCH[3]}"
     elif [[ "$*" =~ ^step\ review\ chunk\ ([0-9]+)\ round\ ([0-9]+)\ on\ [0-9a-f]+:\ ([0-9]+)\ findings ]]; then
       telemetry_event review review=step chunk="${BASH_REMATCH[1]}" round="${BASH_REMATCH[2]}" count="${BASH_REMATCH[3]}"
+    elif [[ "$*" =~ ^size:\ ([0-9]+)\ chunks?(,|$) ]]; then
+      telemetry_event size_count chunks="${BASH_REMATCH[1]}"
     fi
     ;;
   keep)
