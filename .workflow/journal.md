@@ -3,7 +3,7 @@
 branch: feature/scripts/spec-chunk-count
 tier: L
 command: task
-phase: close/check
+phase: close/write
 base: bca71d3
 started: 2026-12-21T13:55:53Z
 verify_red_streak: 0
