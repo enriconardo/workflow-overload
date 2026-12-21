@@ -3,7 +3,7 @@
 branch: docs/repo/readme-layout
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 2de0434
 started: 2026-12-21T13:20:14Z
 verify_red_streak: 0
@@ -28,3 +28,6 @@ Backlog item worked (.workflow/backlog.md):
 ## Log
 
 - 2026-12-21T13:20:14Z opened on 2de0434 of main
+- 2026-12-21T13:31:11Z close-review-010eb7fb149e: .git/overload/kept/docs/repo/readme-layout/close-review-010eb7fb149e.md
+- 2026-12-21T13:31:11Z final review round 1 on 010eb7fb149e: 0 blocking
+- 2026-12-21T13:38:01Z human at checkpoint: "sì, procedi col merge"
