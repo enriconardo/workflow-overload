@@ -3,7 +3,7 @@
 branch: feature/scripts/spec-chunk-count
 tier: L
 command: build
-phase: l/chunk-4/implement
+phase: close/check
 base: c964ce6
 started: 2026-12-21T16:14:59Z
 verify_red_streak: 0
@@ -47,3 +47,7 @@ Build the approved spec .workflow/specs/2026-12-21-spec-chunk-count.md: its *Why
 - 2026-12-21T19:26:48Z human approved the spec correction (Scripts 5, build merged with its three chunks done): "si"
 - 2026-12-21T19:40:45Z chunk-3-review-6135b8ddec38: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-3-review-6135b8ddec38.md
 - 2026-12-21T19:40:45Z step review chunk 3 round 1 on 6135b8ddec384691786fb6e988ec5949606f1be1: 0 findings
+- 2026-12-21T19:52:19Z chunk-4-review-9e6348b7520f: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-4-review-9e6348b7520f.md
+- 2026-12-21T19:52:19Z step review chunk 4 round 1 on 9e6348b7520f4e3b59f079e2338800c6845fefc9: 2 findings
+- 2026-12-21T19:57:59Z chunk-4-review-6d789b83c8d1: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-4-review-6d789b83c8d1.md
+- 2026-12-21T19:57:59Z step review chunk 4 round 2 on 6d789b83c8d1eb127c187d39a3b75706f31a6f87: 0 findings
