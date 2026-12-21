@@ -27,6 +27,7 @@ server/                           the telemetry API, outside the install: schema
 docs/                             design and probes
 docs/adr/                         decision records, one per lasting decision
 docs/analyses/                    the notes of /runs, one per round
+docs/studies/                     the studies of the backlog, one per study
 ```
 
 `/defects` triages the telemetry's defect reports: claims them, judges each file's group with `defect-analyst`, moves them on the server and writes the backlog entries on a `docs/repo/defects-<date>` branch.
