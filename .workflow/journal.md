@@ -30,3 +30,6 @@ Backlog item worked (.workflow/backlog.md):
 ## Log
 
 - 2026-12-21T11:30:41Z opened on 78c8488 of main
+- 2026-12-21T11:42:27Z close-review-436c5fb: .git/overload/kept/feature/agents/l-of-ten-chunks/close-review-436c5fb.md
+- 2026-12-21T11:42:27Z final review round 1 on 436c5fb: 0 blocking
+- 2026-12-21T11:47:36Z human at checkpoint: "sistemalo qui, poi merge" (fix the 'seven chunks' label here, then merge)
