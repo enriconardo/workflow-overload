@@ -3,7 +3,7 @@
 branch: feature/scripts/spec-chunk-count
 tier: L
 command: build
-phase: close/check
+phase: close/write
 base: c964ce6
 started: 2026-12-21T16:14:59Z
 verify_red_streak: 0
@@ -23,6 +23,11 @@ Build the approved spec .workflow/specs/2026-12-21-spec-chunk-count.md: its *Why
 ## Backlog candidates
 
 - `telemetry.py`'s `count()` keeps any int >= 0, while `schema.py`'s INT caps at MAX_INT (10**12): an out-of-range `size` or `counted_chunks` gets the whole run record refused (400), never retried. Leave such a value out (or clamp it) in `count()`.
+- `integrate.sh:80` reads the spec with `git cat-file -e "refs/heads/$main:$spec"` from the journal's raw path: a `./`-prefixed path works only from the repository's root. Source: final review (code-reviewer).
+- `spec_key` and `install_id` are written on first need with no lock: two first calls at once can each write a key, leaving ids under a key the file no longer holds; a temp file and `mv -n` would close it. Source: final review (code-reviewer).
+- The SessionStart hook now runs one more `python3` per session (`telemetry.sh` start, for `spec_id`): measure it if the hook's time budget gets tight. Source: final review (code-reviewer).
+- The build test in `tests/scripts.test.sh` cannot tell done chunks from all chunks for a build (integrate.sh refuses an open chunk): a comment would say so. Source: final review (code-reviewer).
+- The silent-failure test of `telemetry_spec_id` skips its read-only-folder case as root: a CI running as root does not check that silencing. Source: step review chunk 2 (step-reviewer).
 
 ## Log
 
@@ -51,3 +56,6 @@ Build the approved spec .workflow/specs/2026-12-21-spec-chunk-count.md: its *Why
 - 2026-12-21T19:52:19Z step review chunk 4 round 1 on 9e6348b7520f4e3b59f079e2338800c6845fefc9: 2 findings
 - 2026-12-21T19:57:59Z chunk-4-review-6d789b83c8d1: .git/overload/kept/feature/scripts/spec-chunk-count/chunk-4-review-6d789b83c8d1.md
 - 2026-12-21T19:57:59Z step review chunk 4 round 2 on 6d789b83c8d1eb127c187d39a3b75706f31a6f87: 0 findings
+- 2026-12-21T20:11:30Z close-review-3a30aba1: .git/overload/kept/feature/scripts/spec-chunk-count/close-review-3a30aba1.md
+- 2026-12-21T20:11:30Z final review round 1 on 3a30aba: 0 blocking
+- 2026-12-21T20:40:11Z checkpoint: human "si, merge; tieni count() e integrate.sh nel backlog"

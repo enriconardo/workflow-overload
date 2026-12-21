@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/scripts/spec-chunk-count
 inputs: none
 depends_on: server/schema.py, server/tests/test_schema.py, server/tests/records.py, plugins/overload/scripts/telemetry.py, tests/test_telemetry.py, plugins/overload/scripts/lib.sh, plugins/overload/scripts/journal.sh, plugins/overload/skills/task/phases/l-plan.md, tests/scripts.test.sh, plugins/overload/scripts/branch.sh, plugins/overload/scripts/integrate.sh, plugins/overload/scripts/status.sh, plugins/overload/scripts/telemetry.sh, plugins/overload/scripts/restart.sh, plugins/overload/agents/spec-splitter.md, README.md, docs/adr/0002-spec-id-is-an-hmac-of-the-spec-path.md
