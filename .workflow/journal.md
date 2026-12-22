@@ -3,7 +3,7 @@
 branch: feature/hooks/test-author-read-guard
 tier: L
 command: task
-phase: close/check
+phase: close/write
 base: 7757177
 started: 2026-12-22T12:44:17Z
 verify_red_streak: 0
@@ -60,3 +60,5 @@ Constraints: hooks silent without `.workflow/journal.md`; only bash, git, python
 - 2026-12-22T15:06:34Z spec-review-2d2f3758d638: .git/overload/kept/feature/hooks/test-author-read-guard/spec-review-2d2f3758d638.md
 - 2026-12-22T15:06:34Z spec review round 3 on 2d2f3758d638d85626b99d564267602573dd0a4f: 0 blocking
 - 2026-12-22T15:12:11Z owner at the checkpoint: "si" (corrected spec approved)
+- 2026-12-22T15:24:15Z close-review-01d7f7d: .git/overload/kept/feature/hooks/test-author-read-guard/close-review-01d7f7d.md
+- 2026-12-22T15:24:15Z final review round 2 on 01d7f7d: 0 blocking
