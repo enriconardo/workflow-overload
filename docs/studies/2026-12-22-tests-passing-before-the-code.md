@@ -62,7 +62,7 @@ Across the 18 sessions, these tests cost under $10, out of $149 for the test-aut
 
 ### 5. Where the test-author's cost goes
 
-In the 18 sessions, the test-author ran 119 times, for $72.94: 80 first rounds (median $0.62, $62.06 in all: the 73 chunks of 1., and 7 chunks of tests only, end-to-end or lint, with no red, and the 74th) and 39 corrections after a review or a red check (median $0.24, $10.88). Its cost splits into:
+In the 18 sessions, the test-author ran 119 times, for $72.94: 80 first rounds (median $0.62, $62.06 in all: the 73 chunks of 1., 6 chunks of tests only, end-to-end or lint, with no red, and the 74th) and 39 corrections after a review or a red check (median $0.24, $10.88). Its cost splits into:
 
 - cache writes: 50%. Each launch is a fresh agent, which writes its context to the cache: the spec, the rule files, the existing tests.
 - output: 35%. That is the tests and stubs it writes, 1.29 M tokens.
@@ -113,7 +113,7 @@ Before either run, an Opus agent wrote 12 mutants per chunk from the chunk's rea
 - **Sonnet broke two rules in four runs:**
   - In B, its red is not valid. 3 tests fail on an error thrown before their assertion. A build's `red-check.sh` would refuse it and send the test-author back for a round.
   - In C, it read the source the chunk changes (`cat` of six source files), to write its stubs, and said so in its report. The agent's rule forbids exactly that: "Never the source the chunk changes". Its tests may then come from the code and not from the spec, and no script notices.
-- **Opus kept the rules**, and worked around the missing stub step by adding to the changed declarations without reading them. Sonnet left those declarations unchanged, which gave a red typecheck at the base. The 3 errors of B do not come from those declarations: the runner strips the types, so a missing declaration reddens only the typecheck. They come from tests that await a call which throws before their assertion. In a build, the implementer's stub step puts them in place, so this difference belongs to the probe.
+- **Opus kept the rules**, and worked around the missing stub step by adding to the changed declarations without reading them. Sonnet left those declarations unchanged, which gave a red typecheck at the base. The 3 errors of B do not come from those declarations: the runner strips the types, so a missing declaration reddens only the typecheck. They come from tests that await a call which throws before their assertion. In a build, the implementer's stub step puts those declarations in place, so this difference belongs to the probe.
 
 One run per model per chunk measures no variance. What the probe shows is that Sonnet writes tests that are just as good, more cheaply, and keeps the agent's rules less reliably. One breach is caught by a script. The other is not.
 

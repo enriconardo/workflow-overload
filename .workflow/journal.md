@@ -44,3 +44,5 @@ Decisions of the human (2026-12-22):
 - 2026-12-22T10:36:00Z human: gave the probe's output (Opus vs Sonnet, 4 chunks); recorded in the study
 - 2026-12-22T10:48:05Z close-review-93ba68b: .git/overload/kept/docs/repo/green-tests-study/close-review-93ba68b.md
 - 2026-12-22T10:48:05Z final review round 1 on 93ba68b: 0 blocking; 5 suggestions, applied as docs fixes
+- 2026-12-22T10:55:16Z close-review-a58341c: .git/overload/kept/docs/repo/green-tests-study/close-review-a58341c.md
+- 2026-12-22T10:55:16Z final review round 2 on a58341c: 0 blocking; 2 suggestions applied (count 6 not 7, pronoun)
