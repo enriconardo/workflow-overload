@@ -2,7 +2,7 @@
 name: step-test-author
 description: Internal step of the Workflow Overload workflow. Use only when the running /overload:task or /overload:build skill calls for it, never on your own initiative. Writes a chunk's tests from the spec, before the code, without reading the code under change.
 tools: Read, Grep, Glob, Bash, Write, Edit
-model: opus
+model: sonnet
 effort: high
 ---
 
@@ -17,6 +17,7 @@ The spec's path and the chunk's number; the project's rule files; the config's `
 - The spec, the rule files, the project's testing conventions, and the inputs the chunk's line cites after `inputs:`.
 - Existing tests, helpers and fixtures, and the published type declarations of the code the chunk changes (`.d.ts`, stubs, interfaces): its signatures come from those and from the spec.
 - **Never the source the chunk changes.** If a signature you need is nowhere but in that source, stop and say so: the spec lacks it.
+  A hook refuses your reads of it (Read, Grep and Bash commands naming it), the declarations the chunk names (`package.json`, `.pyi`, `.d.ts`) among them, and the refusal says so: take signatures from the spec, append a stub with `cat >> <path>` without reading the file, and report a signature found only in that source as a gap of the spec. A declaration the chunk changes has its signature in the spec.
 
 ## What you write
 

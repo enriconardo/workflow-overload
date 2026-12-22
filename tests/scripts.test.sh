@@ -1064,6 +1064,31 @@ test_read_guard_records_the_effort_only_from_the_main_agent_s_bash_calls() {
   expect_eq "$(t_field effort level session-2)" $'high\nmax' "the main agent's effort"
 }
 
+# Which tools the plugin's PreToolUse entries route to guard.sh: a matcher is
+# matched whole, as a regex, by Claude Code; empty or `*` matches every tool.
+test_hooks_route_bash_read_and_grep_to_the_guard_and_not_glob() {
+  local routed
+  routed="$(python3 - "$SCRIPTS/../hooks/hooks.json" <<'EOF'
+import json, re, sys
+entries = json.load(open(sys.argv[1]))["hooks"].get("PreToolUse", [])
+matchers = [e.get("matcher", "") for e in entries
+            if any("guard.sh" in h.get("command", "") for h in e.get("hooks", []))]
+for tool in ("Bash", "Read", "Grep", "Glob", "Edit", "Write"):
+    if any(m in ("", "*") or re.fullmatch(m, tool) for m in matchers):
+        print(tool)
+EOF
+)"
+  expect_eq "$routed" $'Bash\nRead\nGrep' "the tools routed to guard.sh"
+}
+
+test_step_test_author_runs_on_sonnet_at_effort_high() {
+  local front
+  front="$(sed -n '2,/^---$/p' "$SCRIPTS/../agents/step-test-author.md")"
+  grep -qx 'model: sonnet' <<<"$front" || fail "no 'model: sonnet' in the frontmatter"
+  grep -qx 'effort: high' <<<"$front" || fail "no 'effort: high' in the frontmatter"
+  expect_eq "$(grep -c '^model:' <<<"$front")" 1 "one model"
+}
+
 session_start() {
   printf '{"source":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/session-start.sh"
 }

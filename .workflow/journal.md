@@ -3,7 +3,7 @@
 branch: feature/hooks/test-author-read-guard
 tier: L
 command: build
-phase: l/chunk-4/implement
+phase: close/check
 base: 5326710
 started: 2026-12-22T15:39:45Z
 verify_red_streak: 0
@@ -59,3 +59,6 @@ Build the approved spec .workflow/specs/2026-12-22-test-author-read-guard.md: it
 - 2026-12-22T19:43:41Z step review chunk 3 round 2 on c83ac8f02166e362c44462d617b13f34ab8ca15f: 2 findings (tests)
 - 2026-12-22T19:51:22Z chunk-3-review-a7bf155f7f4f: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-3-review-a7bf155f7f4f.md
 - 2026-12-22T19:51:22Z step review chunk 3 round 3 on a7bf155f7f4f71e624557f845cca92b46d924e2a: 0 findings
+- 2026-12-22T19:57:15Z chunk 4 (no test-first) names tests/scripts.test.sh for cases 24, 25, but that file is in the test-author's recorded suite: suite.sh check refuses the implementer's change to it (probed). Workaround: the test-author writes cases 24, 25 first (red on the code before the chunk), then the implementer does the rest; a workflow defect for the checkpoint
+- 2026-12-22T20:09:01Z chunk-4-review-78bee84176b7: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-4-review-78bee84176b7.md
+- 2026-12-22T20:09:01Z step review chunk 4 round 1 on 78bee84176b7f3dd2ec18e01257521847767051f: 0 findings

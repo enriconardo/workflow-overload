@@ -67,7 +67,7 @@ That is the whole loop. A larger request goes through the L path in two tasks: `
 | `/overload:build <plan>` | Runs the acceptance of the open plan once every item is ticked: you run its steps, small failures are fixed on the spot, and the merge brings the plan to done, or records the steps that failed for a revision. |
 | `/overload:task`, `/overload:build` | On a task's branch, the command that opened the task resumes it from its journal, after an interruption or a `/clear`. On main, `/overload:build` lists the specs to build and the acceptance to run, and chooses none; the status both read names the open plan's next item. |
 
-Inside a task, the scripts that open the branch, update the journal, verify, commit, handle the suite and take in a moved main run without a permission prompt; `integrate.sh` asks each time, on top of your go at the checkpoint. While a task is open, a hook refuses a `git commit` or `git merge` typed directly. On a branch with an open task, a new session is told the task waits for its command, `/overload:task` or `/overload:build`, and a compacted one is told to reread the journal.
+Inside a task, the scripts that open the branch, update the journal, verify, commit, handle the suite and take in a moved main run without a permission prompt; `integrate.sh` asks each time, on top of your go at the checkpoint. While a task is open, a hook refuses a `git commit` or `git merge` typed directly, and the test-author's reads of the source its chunk changes. On a branch with an open task, a new session is told the task waits for its command, `/overload:task` or `/overload:build`, and a compacted one is told to reread the journal.
 
 ### `.workflow/config`
 
@@ -273,7 +273,7 @@ A plan or a spec on main is a decision, and changes only through a task with its
 Then each chunk ends in one green commit, written by agents that did not write the spec.
 
 1. **Stubs** (`step-implementer` in stub mode), when the chunk changes existing signatures or adds dependencies.
-2. **Tests** (`step-test-author`), from the spec, never reading the code under change; it records its suite with `suite.sh`, outside every branch.
+2. **Tests** (`step-test-author`), from the spec, never reading the code under change (a hook refuses it); it records its suite with `suite.sh`, outside every branch.
 3. **Red check** (`red-check.sh`): every new test must fail on an assertion or a stub's not-implemented error, never on an import or load error, read from the runner's JUnit XML. It prints a summary, the problems and the reds grouped by type and message, and leaves its line per test in a report under `.git/overload/`. A new test that passes already goes to the step reviewer, who checks it fails under a mutant.
 4. **Implement** (`step-implementer`) until the tests pass. It cannot touch the recorded tests: `commit.sh` refuses. A test it thinks wrong goes to the main agent, who decides on the spec, or asks you when the spec is silent.
 5. **Verify**, `check` and every suite recorded on the branch, then the **step review** (`step-reviewer`): the code does what the chunk asks, and the tests cover it; a later round judges what changed since the one before.
@@ -320,7 +320,7 @@ All are internal to the skills and called as `overload:<name>`.
 | `spec-reviewer` | opus | reviews an L spec and challenges its premises, and in a build an expired spec or a correction; read-only |
 | `plan-reviewer` | opus | reviews a plan's cut into items, its cross-cutting decisions and its documents; read-only |
 | `spec-splitter` | sonnet | counts a spec's chunks before its review, then splits it into the fewest green chunks; read-only |
-| `step-test-author` | opus | writes a chunk's tests from the spec, before the code |
+| `step-test-author` | sonnet | writes a chunk's tests from the spec, before the code |
 | `step-implementer` | sonnet | writes a chunk's code until its tests pass |
 | `step-reviewer` | opus | reviews a chunk's code and tests; read-only |
 | `code-reviewer` | opus | reviews the task's diff against its intent or spec; read-only |
@@ -345,7 +345,7 @@ Off by default. With `telemetry = true` in `.workflow/config`, the plugin sends 
 | `effort`, `fork_mode`, `background_tasks` | the session's effort level, and two Claude Code settings that change the main agent's waits |
 | `config_keys` | the keys the config sets, not their values |
 
-A **run record**, one per task and session: the kind of task; its outcome (`merged`, `abandoned`, `open`); each phase entered, how often, with its active and wall seconds; the review rounds and their counts of findings; escalations; verify's and the red check's greens and reds; the scripts' refusals, by file and line, without their message; the hook's denials; the checkpoints' go and changes; the lessons and backlog items proposed and kept; the size of the change (chunks, files, lines added and removed; for a spec task, the chunks are its spec's at the split, and the size step's count goes beside them); tokens per agent, model and phase, read from the session's transcripts; the main agent's context and its calls by kind; compactions; whether the session resumed a task; for a spec task and its build, `spec_id`, an HMAC of the spec's path under a key that never leaves the clone, the same for both.
+A **run record**, one per task and session: the kind of task; its outcome (`merged`, `abandoned`, `open`); each phase entered, how often, with its active and wall seconds; the review rounds and their counts of findings; escalations; verify's and the red check's greens and reds; the scripts' refusals, by file and line, without their message; the hook's denials, of a commit typed directly and of the test-author's reads; the checkpoints' go and changes; the lessons and backlog items proposed and kept; the size of the change (chunks, files, lines added and removed; for a spec task, the chunks are its spec's at the split, and the size step's count goes beside them); tokens per agent, model and phase, read from the session's transcripts; the main agent's context and its calls by kind; compactions; whether the session resumed a task; for a spec task and its build, `spec_id`, an HMAC of the spec's path under a key that never leaves the clone, the same for both.
 
 A **defect report**, where an agent met a rule of the plugin that failed: the phase and agent, the plugin's file, the rule as a passage of that file, a category, and two short texts, `what` happened and the `workaround`, written in the plugin's terms: a file, function, route or test of the project becomes `<file>`, `<function>`, `<route>`, `<test>`. The script refuses a report with an email, a URL or a name of the project in the form of a path, file or function, and so does the server. Each report is shown to you before it leaves, at the task's checkpoint, or in the task's last message when met after it; you may drop any. A workaround that changed your result is among the checkpoint's decisions in any case.
 
