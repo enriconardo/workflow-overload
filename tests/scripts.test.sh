@@ -904,6 +904,166 @@ test_read_guard_starts_no_python_on_a_read_not_by_the_test_author() {
   [[ -e "$WORK/python-started" ]] || fail "no Python started on the test-author's Read: the fake is not on the PATH"
 }
 
+# call_input <tool_name> <tool_input, JSON> [<agent_type>, `-` for none]
+# [<more keys, JSON>]: a tool call's hook input, by the test-author by default.
+call_input() {
+  python3 -c '
+import json, sys
+d = {"session_id": "session-2", "transcript_path": "/x/session-2.jsonl", "hook_event_name": "PreToolUse",
+     "tool_name": sys.argv[1], "tool_input": json.loads(sys.argv[2]), "tool_use_id": "toolu_1"}
+if sys.argv[3] != "-":
+    d["agent_id"] = "a36447fb226b337f5"
+    d["agent_type"] = sys.argv[3]
+d.update(json.loads(sys.argv[4]) if sys.argv[4] else {})
+print(json.dumps(d, separators=(",", ":")))' "$1" "$2" "${3:-overload:step-test-author}" "${4:-}"
+}
+
+# cmd_json <command>: a Bash call's tool_input.
+cmd_json() {
+  python3 -c 'import json, sys; print(json.dumps({"command": sys.argv[1]}))' "$1"
+}
+
+# call_denied <call_input's arguments>: the guard denies the call, exit 0;
+# its reason in RG_REASON.
+call_denied() {
+  local input out
+  input="$(call_input "$@")"
+  out="$(rg_guard <<<"$input")" || fail "the guard failed on $1 $2: $out"
+  RG_REASON="$(rg_deny_reason "$out")" || fail "$1 $2 not denied: '$out'"
+}
+
+# call_allowed <call_input's arguments>: the guard prints nothing, exit 0.
+call_allowed() {
+  local input out
+  input="$(call_input "$@")"
+  out="$(rg_guard <<<"$input" 2>&1)" || fail "the guard failed on $1 $2: $out"
+  expect_eq "$out" "" "$1 $2${3:+ by $3}"
+}
+
+test_read_guard_denies_a_grep_of_a_protected_file_in_any_mode() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"files_with_matches"}'
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"count"}'
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"tests/test_a.py","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}' -
+  call_allowed Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}' overload:step-implementer
+}
+
+test_read_guard_denies_a_content_grep_of_a_directory_holding_a_protected_file() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content"}'
+  [[ "$RG_REASON" == *"path"* || "$RG_REASON" == *"glob"* ]] || fail "the reason names neither path nor glob: $RG_REASON"
+  call_denied Grep "{\"pattern\":\"def\",\"path\":\"$REPO/src\",\"output_mode\":\"content\"}"
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.md"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"a.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.{md,py}"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"files_with_matches"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"count"}'
+}
+
+test_read_guard_takes_the_root_for_a_grep_without_a_path() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"tests","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"files_with_matches"}'
+}
+
+test_read_guard_matches_a_grep_glob_on_a_protected_path_s_name_or_path_below() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"a.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/*.py"}'
+}
+
+test_read_guard_reads_a_negated_grep_glob_as_ripgrep_does() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.md"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!*.md"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!*.py"}'
+}
+
+test_read_guard_expands_every_brace_group_of_a_grep_glob() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src,lib}/*.{py,md}"}'
+}
+
+test_read_guard_denies_a_bash_command_naming_a_protected_path() {
+  rg_project
+  local cmd
+  for cmd in 'cat src/a.py' 'sed -n 1,5p ./src/a.py' "grep -n def $REPO/src/a.py" 'cat "src/a.py"' 'cat src/a.py | head'; do
+    call_denied Bash "$(cmd_json "$cmd")"
+  done
+  [[ "$RG_REASON" == *"src/a.py"* ]] || fail "the reason names no path: $RG_REASON"
+  [[ "$RG_REASON" == *"cat >>"* ]] || fail "the reason does not say to append: $RG_REASON"
+  call_allowed Bash "$(cmd_json 'cat src/a.py')" -
+  call_allowed Bash "$(cmd_json 'cat src/a.py')" overload:step-implementer
+  call_allowed Bash "$(cmd_json 'cat tests/test_a.py')"
+}
+
+test_read_guard_denies_a_bash_command_naming_a_protected_path_between_its_delimiters() {
+  rg_project
+  local cmd
+  for cmd in 'python3 - <src/a.py' 'x --file=src/a.py' 'cat src/a.py;' './src/a.py' \
+    '(cat src/a.py)' 'cat src/a.py&& ls' 'cat src/a.py|head'; do
+    call_denied Bash "$(cmd_json "$cmd")"
+  done
+}
+
+test_read_guard_denies_a_bash_command_naming_a_file_under_a_chunk_s_directory() {
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/pkg`; cases: 12'
+  call_denied Bash "$(cmd_json 'cat src/pkg/m.py')"
+  call_allowed Bash "$(cmd_json 'cat src/a.py')"
+}
+
+test_read_guard_allows_an_append_to_a_protected_path() {
+  rg_project
+  local body=$'def new():\n    raise NotImplementedError\nEOF'
+  call_denied Bash "$(cmd_json 'cat src/a.py')"
+  call_allowed Bash "$(cmd_json "cat >> src/a.py <<'EOF'"$'\n'"$body")"
+  call_allowed Bash "$(cmd_json "cat <<'EOF' >>src/a.py"$'\n'"$body")"
+  call_allowed Bash "$(cmd_json 'cat >> "src/a.py"')"
+  call_denied Bash "$(cmd_json 'cat src/a.py >> out.txt')"
+}
+
+test_read_guard_allows_a_bash_command_naming_no_protected_path() {
+  rg_project
+  mkdir -p "$WORK/x/src"
+  cp src/a.py "$WORK/x/src/a.py"
+  call_denied Bash "$(cmd_json 'cat src/a.py')"
+  call_allowed Bash "$(cmd_json 'python3 -m pytest tests/test_a.py')"
+  call_allowed Bash "$(cmd_json 'cat /tmp/x/src/a.py')"
+  call_allowed Bash "$(cmd_json "cat $WORK/x/src/a.py")"
+  call_allowed Bash "$(cmd_json 'cat src/a.pyc')"
+}
+
+test_read_guard_keeps_refusing_a_commit_typed_directly() {
+  rg_project
+  local reason
+  call_denied Bash "$(cmd_json 'git commit -m x')" -
+  reason="$RG_REASON"
+  [[ -n "$reason" ]] || fail "the commit's refusal has no reason"
+  call_denied Bash "$(cmd_json 'git commit -m x')"
+  expect_eq "$RG_REASON" "$reason" "the test-author's commit refused with the existing reason"
+  call_denied Bash "$(cmd_json 'git commit -m x')" overload:step-implementer
+  expect_eq "$RG_REASON" "$reason" "the implementer's commit refused with the existing reason"
+}
+
+test_read_guard_records_the_effort_only_from_the_main_agent_s_bash_calls() {
+  t_on
+  rg_project
+  call_allowed Bash "$(cmd_json ls)" - '{"effort":"high"}'
+  expect_eq "$(t_field effort level session-2)" high "the session's effort"
+  call_allowed Bash "$(cmd_json ls)" overload:step-test-author '{"effort":"max"}'
+  call_allowed Bash "$(cmd_json ls)" overload:step-implementer '{"effort":{"level":"medium"}}'
+  read_allowed "$REPO/tests/test_a.py" overload:step-test-author '{"effort":"max"}'
+  read_denied "$REPO/src/a.py" overload:step-test-author '{"effort":"max"}'
+  expect_eq "$(t_field effort level session-2)" high "no effort from a subagent's call or a Read"
+  call_allowed Bash "$(cmd_json ls)" - '{"effort":"max"}'
+  expect_eq "$(t_field effort level session-2)" $'high\nmax' "the main agent's effort"
+}
+
 session_start() {
   printf '{"source":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/session-start.sh"
 }

@@ -3,7 +3,7 @@
 branch: feature/hooks/test-author-read-guard
 tier: L
 command: build
-phase: l/chunk-3/test
+phase: l/chunk-4/implement
 base: 5326710
 started: 2026-12-22T15:39:45Z
 verify_red_streak: 0
@@ -23,6 +23,8 @@ Build the approved spec .workflow/specs/2026-12-22-test-author-read-guard.md: it
 - `spec.py opens ²` crashes with a ValueError traceback: its number check uses `isdigit()`, which accepts Unicode digits that `int()` refuses (found by chunk 1's step review; the fix was kept out of the chunk's scope).
 - guard.sh's `tests_glob` matching: a range whose end is `[` before a named class (`a[a-[:digit:]]c.py`) — git reads `[` as the range's end and the rest as literals, the guard reads `-` as a literal followed by `[:digit:]` and matches `a-c.py`, `a1c.py`, `aac.py` (fails open). Found by chunk 2's round-5 review, after the owner's limit ("riprova con il limite").
 - The workflow's `skills/build/phases/l-chunk.md` step 3: "Cases missing: to the test-author" gives it no mutant, which its *After the code* needs; chunk 2 spent a review round to get them (a defect of the plugin, for the checkpoint; telemetry off).
+- guard.sh's Bash read check: `cat src/a.py>out.txt` passes, since the spec's characters after a path do not include `>` or `<` (as specified; found by chunk 3's round-1 review).
+- guard.sh's Grep check: a negated glob naming a directory (`!src`) is refused, though ripgrep would skip that directory and read no protected file (fails closed; found by chunk 3's round-2 review, not run against ripgrep).
 
 ## Log
 
@@ -50,3 +52,10 @@ Build the approved spec .workflow/specs/2026-12-22-test-author-read-guard.md: it
 - 2026-12-22T18:52:29Z chunk-2-review-a582335664c4: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-2-review-a582335664c4.md
 - 2026-12-22T18:52:29Z step review chunk 2 round 5 on a582335664c444974b22fc7168d33dc4f6defce4: 2 findings (tests of this round's range fix, sent to the test-author within the owner's limit, no further review round); 1 glob edge case to the backlog candidates
 - 2026-12-22T18:54:24Z chunk 2 round 5 test findings fixed by the test-author (suite 8, each mutant red); no further review round, per the owner's limit
+- 2026-12-22T19:02:03Z chunk 3 red check skipped: no run_tests in the config; tests/run.sh test_read_guard: 8 of the 9 new tests red on an assertion, the commit test (case 15) already green
+- 2026-12-22T19:29:20Z chunk-3-review-5c4bfc7bcc4f: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-3-review-5c4bfc7bcc4f.md
+- 2026-12-22T19:29:20Z step review chunk 3 round 1 on 5c4bfc7bcc4fad21a2b798c77c6c5bc78a77a6e7: 8 findings (2 code, 6 test), all accepted; the negated glob read as refusing (fail closed), every brace group expanded
+- 2026-12-22T19:43:41Z chunk-3-review-c83ac8f02166: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-3-review-c83ac8f02166.md
+- 2026-12-22T19:43:41Z step review chunk 3 round 2 on c83ac8f02166e362c44462d617b13f34ab8ca15f: 2 findings (tests)
+- 2026-12-22T19:51:22Z chunk-3-review-a7bf155f7f4f: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-3-review-a7bf155f7f4f.md
+- 2026-12-22T19:51:22Z step review chunk 3 round 3 on a7bf155f7f4f71e624557f845cca92b46d924e2a: 0 findings

@@ -132,5 +132,5 @@ In `tests/test_spec.py`:
 
 - [x] 1. The spec's chunk paths: `sources(text, n)` and `spec.py sources` (test-first): `plugins/overload/scripts/spec.py` (with its docstring), `tests/test_spec.py`; cases: 26, 27
 - [x] 2. The guard refuses the test-author's Read of the chunk's source (test-first): `plugins/overload/scripts/guard.sh` (its header comment too), `tests/scripts.test.sh`; cases: 1, 2, 3, 4, 5, 6, 7, 8, 16, 17, 18, 19, 20, 22, 23
-- [ ] 3. The guard refuses Grep and Bash reads, and records the effort only from the main agent's Bash calls (test-first): `plugins/overload/scripts/guard.sh` (its header comment too), `tests/scripts.test.sh`; cases: 9, 10, 11, 12, 13, 14, 15, 21
+- [x] 3. The guard refuses Grep and Bash reads, and records the effort only from the main agent's Bash calls (test-first): `plugins/overload/scripts/guard.sh` (its header comment too), `tests/scripts.test.sh`; cases: 9, 10, 11, 12, 13, 14, 15, 21
 - [ ] 4. Route Read and Grep to the guard, move step-test-author to Sonnet, and the docs (no test-first): `plugins/overload/hooks/hooks.json`, `plugins/overload/agents/step-test-author.md`, `plugins/overload/skills/build/phases/l-chunk.md`, `README.md`, `tests/scripts.test.sh`; cases: 24, 25
