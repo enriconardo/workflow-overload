@@ -3,7 +3,7 @@
 branch: feature/hooks/test-author-read-guard
 tier: L
 command: build
-phase: close/check
+phase: close/write
 base: 5326710
 started: 2026-12-22T15:39:45Z
 verify_red_streak: 0
@@ -25,6 +25,10 @@ Build the approved spec .workflow/specs/2026-12-22-test-author-read-guard.md: it
 - The workflow's `skills/build/phases/l-chunk.md` step 3: "Cases missing: to the test-author" gives it no mutant, which its *After the code* needs; chunk 2 spent a review round to get them (a defect of the plugin, for the checkpoint; telemetry off).
 - guard.sh's Bash read check: `cat src/a.py>out.txt` passes, since the spec's characters after a path do not include `>` or `<` (as specified; found by chunk 3's round-1 review).
 - guard.sh's Grep check: a negated glob naming a directory (`!src`) is refused, though ripgrep would skip that directory and read no protected file (fails closed; found by chunk 3's round-2 review, not run against ripgrep).
+- guard.sh: a content Grep of a folder above the root (`..`) passes the commonpath check though it holds protected files (code-reviewer).
+- guard.sh: every test-author call runs `git ls-tree -r HEAD` over the whole repository; the chunk's paths as pathspecs would keep it cheap (code-reviewer).
+- step-test-author.md: the line before the hook's sentence still invites reading the type declarations of the code the chunk changes; could say those the chunk does not name (code-reviewer).
+- guard.sh: the whole hook input goes to Python in one environment variable, capped near 128 KB on Linux; a larger Bash heredoc makes python3 fail to start and the guard allows the call, a typed commit included (code-reviewer; predates this change).
 
 ## Log
 
@@ -62,3 +66,6 @@ Build the approved spec .workflow/specs/2026-12-22-test-author-read-guard.md: it
 - 2026-12-22T19:57:15Z chunk 4 (no test-first) names tests/scripts.test.sh for cases 24, 25, but that file is in the test-author's recorded suite: suite.sh check refuses the implementer's change to it (probed). Workaround: the test-author writes cases 24, 25 first (red on the code before the chunk), then the implementer does the rest; a workflow defect for the checkpoint
 - 2026-12-22T20:09:01Z chunk-4-review-78bee84176b7: .git/overload/kept/feature/hooks/test-author-read-guard/chunk-4-review-78bee84176b7.md
 - 2026-12-22T20:09:01Z step review chunk 4 round 1 on 78bee84176b7f3dd2ec18e01257521847767051f: 0 findings
+- 2026-12-22T20:24:10Z close-review-0153e1c: .git/overload/kept/feature/hooks/test-author-read-guard/close-review-0153e1c.md
+- 2026-12-22T20:24:10Z final review round 1 on 0153e1c: 0 blocking
+- 2026-12-22T20:27:10Z owner at the checkpoint: "ok, continua"; backlog: "All 8 + workflow defects"; go to merge

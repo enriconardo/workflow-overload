@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/hooks/test-author-read-guard
 inputs: none
 depends_on: plugins/overload/scripts/spec.py, plugins/overload/scripts/guard.sh, plugins/overload/scripts/lib.sh, plugins/overload/hooks/hooks.json, plugins/overload/agents/step-test-author.md, plugins/overload/agents/spec-splitter.md, plugins/overload/skills/build/phases/l-chunk.md, plugins/overload/scripts/telemetry.py, README.md, tests/scripts.test.sh, tests/test_spec.py
