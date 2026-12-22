@@ -4,7 +4,7 @@ At a valid red check, some of the new tests `step-test-author` writes already pa
 
 ## Sample and method
 
-- **Transcripts**: the Claude Code sessions of the project the runs come from, read locally and not committed, and named here by nothing but numbers. 18 sessions ran at least one valid red check: 1 on 0.6.0, 2 on 0.6.1, 6 on 0.6.4 and 9 on 0.7.0. Between them they ran 142 valid red checks over 74 chunks. A chunk's **first red** is its first valid red check before any code. The later checks are the `--without-code` re-runs after a review asks for a test.
+- **Transcripts**: the Claude Code sessions of the project the runs come from, read locally and not committed, and named here by nothing but numbers. 18 sessions ran at least one valid red check: 1 on 0.6.0, 2 on 0.6.1, 6 on 0.6.4 and 9 on 0.7.0. Between them they ran 142 valid red checks over 74 chunks. A chunk's **first red** is its first valid red check before any code: 73 chunks had one, the 74th reached a valid red only with `--without-code`, after its code. The later checks are the `--without-code` re-runs after a review asks for a test.
 - **The tests that pass**: a red check prints how many new tests already pass and the file that lists them. The step reviewer reads that file. The names come from its transcripts, and its report says what its mutants did to each test.
 - **Run records**: the four the backlog entry cites, read with `admin.py runs --record`, for `red_check` and its pairing with the sessions: same `valid` count, same sum.
 - **Dollars**: `admin.py`'s prices, the same as `docs/probes/transcript-costs.py`'s. Opus costs $4 per million input tokens, $0.20 per million cache reads and $20 per million output tokens; Sonnet costs half that. A subagent's cache write costs the input's price × 1.25. An agent's cost is the sum over its API calls, each counted once by its message id.
@@ -62,7 +62,7 @@ Across the 18 sessions, these tests cost under $10, out of $149 for the test-aut
 
 ### 5. Where the test-author's cost goes
 
-In the 18 sessions, the test-author ran 119 times, for $72.94: 80 first rounds (median $0.62, $62.06 in all) and 39 corrections after a review or a red check (median $0.24, $10.88). Its cost splits into:
+In the 18 sessions, the test-author ran 119 times, for $72.94: 80 first rounds (median $0.62, $62.06 in all: the 73 chunks of 1., and 7 chunks of tests only, end-to-end or lint, with no red, and the 74th) and 39 corrections after a review or a red check (median $0.24, $10.88). Its cost splits into:
 
 - cache writes: 50%. Each launch is a fresh agent, which writes its context to the cache: the spec, the rule files, the existing tests.
 - output: 35%. That is the tests and stubs it writes, 1.29 M tokens.
@@ -109,11 +109,11 @@ Before either run, an Opus agent wrote 12 mutants per chunk from the chunk's rea
 
 - **The tests' worth is the same.** Both models killed the same mutants, covered every case the spec lists, and wrote no test that fails on the real code. Both missed the same mutant of A: the build's suite kills it only with a case its step review asked for. That is the step review's part, whatever the model.
 - **The tests that pass at the red fall into the categories of 2.**: 37 in A (accepted before, kept), 14 and 18 in B (limits, one kept), 5 in D (limits, one kept). None was *other*.
-- **Sonnet costs a third**: $0.96 for the four runs against $2.95. Half of that comes from the price. The other half comes from fewer calls (31 against 62) and less output (42k tokens against 69k).
+- **Sonnet costs a third**: $0.96 for the four runs against $2.95, on the unrounded costs. Half of that comes from the price. The other half comes from fewer calls (31 against 62) and less output (42k tokens against 69k).
 - **Sonnet broke two rules in four runs:**
   - In B, its red is not valid. 3 tests fail on an error thrown before their assertion. A build's `red-check.sh` would refuse it and send the test-author back for a round.
   - In C, it read the source the chunk changes (`cat` of six source files), to write its stubs, and said so in its report. The agent's rule forbids exactly that: "Never the source the chunk changes". Its tests may then come from the code and not from the spec, and no script notices.
-- **Opus kept the rules**, and worked around the missing stub step by adding to the changed declarations without reading them. Sonnet left those declarations unchanged, which gave a red typecheck at the base. In a build, the implementer's stub step puts them in place, so this difference belongs to the probe.
+- **Opus kept the rules**, and worked around the missing stub step by adding to the changed declarations without reading them. Sonnet left those declarations unchanged, which gave a red typecheck at the base. The 3 errors of B do not come from those declarations: the runner strips the types, so a missing declaration reddens only the typecheck. They come from tests that await a call which throws before their assertion. In a build, the implementer's stub step puts them in place, so this difference belongs to the probe.
 
 One run per model per chunk measures no variance. What the probe shows is that Sonnet writes tests that are just as good, more cheaply, and keeps the agent's rules less reliably. One breach is caught by a script. The other is not.
 

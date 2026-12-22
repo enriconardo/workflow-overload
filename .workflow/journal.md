@@ -3,7 +3,7 @@
 branch: docs/repo/green-tests-study
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 6fb2348
 started: 2026-12-22T08:27:09Z
 verify_red_streak: 0
@@ -42,3 +42,5 @@ Decisions of the human (2026-12-22):
 - 2026-12-22T08:41:31Z found: 161 of 1183 new tests pass at a chunk's first red (73 chunks, 18 sessions); categories limit 56, accepted before 53, kept 37, type-level 11, declaration 4; red_check.not_red counts the --without-code re-runs (34 -> 17 distinct, 15 -> 8)
 - 2026-12-22T08:41:31Z waiting: the probe prompt (kept as probe-prompt) given to the owner to run in the project's repository; its output completes the study's section on the model
 - 2026-12-22T10:36:00Z human: gave the probe's output (Opus vs Sonnet, 4 chunks); recorded in the study
+- 2026-12-22T10:48:05Z close-review-93ba68b: .git/overload/kept/docs/repo/green-tests-study/close-review-93ba68b.md
+- 2026-12-22T10:48:05Z final review round 1 on 93ba68b: 0 blocking; 5 suggestions, applied as docs fixes
