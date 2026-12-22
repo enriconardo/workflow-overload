@@ -5,20 +5,205 @@
 # journal, and cheap: Python only runs when one exists. With the telemetry
 # on, it records a denial, and the session's effort level when it changes,
 # in the session the hook's input names: the only hook of the plugin whose
-# input carries the effort.
+# input carries the effort. Also refuses the test-author's Read of the source
+# its chunk changes (the spec's chunk line of the journal's phase
+# l/chunk-<n>/<step>), as a deny the agent sees and goes on from: the other
+# callers' Reads end before any Python starts. Fails open on whatever it
+# cannot read.
 journal="${CLAUDE_PROJECT_DIR:-$PWD}/.workflow/journal.md"
 [[ -f "$journal" ]] || exit 0
 input="$(cat)"
+tool_re='"tool_name"[[:space:]]*:[[:space:]]*"(Read|Grep)"'
+if [[ "$input" =~ $tool_re ]]; then
+  [[ "$input" == *overload:step-test-author* ]] || exit 0
+  root="${CLAUDE_PROJECT_DIR:-$PWD}"
+  scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  # shellcheck source=lib.sh
+  source "$scripts/lib.sh"
+  cd "$root" || exit 0
+  GUARD_SCRIPTS="$scripts"
+  GUARD_ROOT="$root"
+  GUARD_PHASE="$(journal_get phase)"
+  GUARD_SPEC="$(journal_get spec)"
+  GUARD_TESTS_GLOB="$(cfg tests_glob)"
+  GUARD_INTEGRATE_GLOB="$(cfg integrate_tests_glob)"
+  GUARD_RULES="$(cfg rules)"
+  export GUARD_SCRIPTS GUARD_ROOT GUARD_PHASE GUARD_SPEC GUARD_TESTS_GLOB GUARD_INTEGRATE_GLOB GUARD_RULES
+fi
 out="$(GUARD_INPUT="$input" python3 - <<'PY'
-import json, os, re, sys
+import json, os, re, subprocess, sys
 try:
     data = json.loads(os.environ.get("GUARD_INPUT") or "{}")
 except json.JSONDecodeError:
     sys.exit(0)
 if not isinstance(data, dict):
     sys.exit(0)
-command = str((data.get("tool_input") or {}).get("command", ""))
+tool_input = data.get("tool_input")
+tool_input = tool_input if isinstance(tool_input, dict) else {}
+command = str(tool_input.get("command", ""))
 deny = ""
+
+
+POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z",
+         "lower": "a-z", "space": " \\t\\n\\r\\f\\v", "blank": " \\t",
+         "punct": "!-/:-@\\[-`{-~", "xdigit": "0-9A-Fa-f",
+         "cntrl": "\\x00-\\x1f\\x7f", "print": " -~", "graph": "!-~"}
+
+
+def class_end(glob, i):
+    """Index of the `]` closing the class opened at `i`, or -1."""
+    j = i + 1
+    if glob[j:j + 1] in ("!", "^"):
+        j += 1
+    if glob[j:j + 1] == "]":
+        j += 1
+    while j < len(glob):
+        if glob.startswith("[:", j) and glob.find(":]", j + 2) > 0:
+            j = glob.find(":]", j + 2) + 2
+        elif glob[j] == "\\":
+            j += 2
+        elif glob[j] == "]":
+            return j
+        else:
+            j += 1
+    return -1
+
+
+def glob_regex(glob):
+    try:
+        return glob_compile(glob)
+    except re.error:
+        return re.compile(r"(?!)")
+
+
+def glob_compile(glob):
+    out, i = "", 0
+    while i < len(glob):
+        if glob.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif glob.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif glob[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif glob[i] == "?":
+            out += "[^/]"
+            i += 1
+        elif glob[i] == "[" and class_end(glob, i) > 0:
+            end = class_end(glob, i)
+            body = glob[i + 1:end]
+            neg = body[:1] in ("!", "^")
+            body = body[1:] if neg else body
+            items, j = "", 0
+            while j < len(body):
+                named = re.match(r"\[:(\w+):\]", body[j:])
+                if named and named.group(1) in POSIX:
+                    items += POSIX[named.group(1)]
+                    j += named.end()
+                elif named:
+                    raise re.error("unknown class")
+                else:
+                    if body[j] == "\\" and j + 1 < len(body):
+                        first, j = body[j + 1], j + 2
+                    else:
+                        first, j = body[j], j + 1
+                    items += re.escape(first)
+                    if (body[j:j + 1] == "-" and j + 1 < len(body)
+                            and not body.startswith("[:", j + 1)):
+                        j += 1
+                        if body[j] == "\\" and j + 1 < len(body):
+                            last, j = body[j + 1], j + 2
+                        else:
+                            last, j = body[j], j + 1
+                        if ord(last) >= ord(first):
+                            items += "-" + re.escape(last)
+            out += "(?!/)[" + ("^" if neg else "") + items + "]"
+            i = end + 1
+        else:
+            out += re.escape(glob[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def split(value):
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def is_source(rel, globs, rules):
+    if any(g.match(rel) for g in globs):
+        return False
+    parts = rel.split("/")
+    if set(parts[:-1]) & {"test", "tests", "__tests__", "spec", "specs",
+                          "fixtures", "testdata", "__mocks__"}:
+        return False
+    if rel == ".workflow" or rel.startswith(".workflow/"):
+        return False
+    for rule in rules:
+        rule = os.path.normpath(rule)
+        if rel == rule or rel.startswith(rule + "/"):
+            return False
+    return not rel.endswith((".md", ".rst"))
+
+
+def protected_read(path):
+    """The chunk's source `path` names, or None: any failure fails open."""
+    env = os.environ
+    match = re.match(r"^l/chunk-(\d+)/(\w+)$", env.get("GUARD_PHASE", ""))
+    spec_file = env.get("GUARD_SPEC", "")
+    root = env.get("GUARD_ROOT", "")
+    if not (match and spec_file and root and os.path.isfile(spec_file)):
+        return None
+    sys.path.insert(0, env["GUARD_SCRIPTS"])
+    import spec
+    with open(spec_file, encoding="utf-8") as handle:
+        chunk = spec.sources(handle.read(), int(match.group(1)))
+    chunk = [os.path.normpath(c) for c in chunk if not re.search(r"[*?\[]", c)]
+    if not chunk:
+        return None
+    globs = [glob_regex(g) for g in split(env.get("GUARD_TESTS_GLOB")) + split(env.get("GUARD_INTEGRATE_GLOB"))]
+    rules = split(env.get("GUARD_RULES"))
+    real_root = os.path.realpath(root)
+    target = os.path.realpath(os.path.join(root, path))
+    if os.path.commonpath([real_root, target]) != real_root:
+        return None
+    listed = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+                            cwd=root, capture_output=True).stdout
+    files = set(n.decode("utf-8", "surrogateescape") for n in listed.split(b"\0") if n)
+    if match.group(2) in ("implement", "verify", "review", "commit"):
+        for c in chunk:
+            start = os.path.join(root, c)
+            if os.path.isfile(start):
+                files.add(c)
+            for dirpath, dirs, names in os.walk(start):
+                dirs[:] = [d for d in dirs if d != ".git"]
+                files.update(os.path.relpath(os.path.join(dirpath, n), root) for n in names)
+    for rel in files:
+        if not any(rel == c or rel.startswith(c + "/") for c in chunk):
+            continue
+        if is_source(rel, globs, rules) and os.path.realpath(os.path.join(real_root, rel)) == target:
+            return rel
+    return None
+
+
+if data.get("tool_name") == "Read" and data.get("agent_type") == "overload:step-test-author" \
+        and os.environ.get("GUARD_ROOT"):
+    try:
+        file_path = str(tool_input.get("file_path", ""))
+        found = protected_read(file_path) if file_path else None
+    except Exception:
+        found = None
+    if found:
+        deny = json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"{found} is source this chunk changes, and the test-author does not read it. Take signatures from the spec and from the declarations it does not change; append a stub at the file's end with `cat >> {found}` without reading it; report a signature found only in that source as a gap of the spec, and stop.",
+        }})
+    print(deny)
+    print(str(data.get("session_id") or "") if re.match(r"^[A-Za-z0-9-]+$", str(data.get("session_id") or "")) else "")
+    print("")
+    sys.exit(0)
 if re.search(r"\bgit\s+(-C\s+\S+\s+)?(commit|merge)(?![-\w])", command):
     deny = json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
