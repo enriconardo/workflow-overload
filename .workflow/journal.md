@@ -31,7 +31,14 @@ Decisions of the human (2026-12-22):
 
 ## Backlog candidates
 
+- `red_check.not_red` counts each test once: the distinct new tests passing at a chunk's first valid red, not every re-run (study 2026-12-22, recommendation 3).
+- step-test-author names why each test that passes already may pass, from the five reasons of the study; the main agent hands it to the step review (study 2026-12-22, recommendation 2, optional).
+
 ## Log
 
 - 2026-12-22T08:27:09Z opened on 6fb2348 of main
 - 2026-12-22T08:27:18Z human: 1) 'potresti darmi un prompt apposito che faccio girare nell'altro repo, e poi ti passo l'output necessario'; 2) 'si ok'; 3) 'ok'; 4) 'ok'; asked: 'servono davvero tutti questi test? è un valore aggiunto importante o uno scrupolo eccessivo?'
+- 2026-12-22T08:41:31Z probe-prompt: .git/overload/kept/docs/repo/green-tests-study/probe-prompt.md
+- 2026-12-22T08:41:31Z found: 161 of 1183 new tests pass at a chunk's first red (73 chunks, 18 sessions); categories limit 56, accepted before 53, kept 37, type-level 11, declaration 4; red_check.not_red counts the --without-code re-runs (34 -> 17 distinct, 15 -> 8)
+- 2026-12-22T08:41:31Z waiting: the probe prompt (kept as probe-prompt) given to the owner to run in the project's repository; its output completes the study's section on the model
+- 2026-12-22T10:36:00Z human: gave the probe's output (Opus vs Sonnet, 4 chunks); recorded in the study

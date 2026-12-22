@@ -70,31 +70,56 @@ In the 18 sessions, the test-author ran 119 times, for $72.94: 80 first rounds (
 
 `step-reviewer` costs the same ($75.82 over 174 launches), while `step-implementer`, already on Sonnet, costs $16.02 over 173 launches.
 
-On Sonnet's prices, the same calls would cost half: about $36 less over these 18 sessions, about $2 a session. A first round would save about $0.31. An extra review round, if Sonnet's tests let more through, costs a later step review (median $0.28), a correction (about $0.12 on Sonnet) and the main agent's turns, which were not measured: about $0.5 to $0.6. Under Opus, the corrections already come at about one for every two first rounds. Sonnet pays as long as it adds fewer than about one review round for every two chunks, and as long as its tests do not let through faults that Opus's catch. Only a probe can say whether that holds. The study proposes one, in *The probe of a cheaper model* below.
+On Sonnet's prices, the same calls would cost half: about $36 less over these 18 sessions, about $2 a session. A first round would save about $0.31. An extra review round, if Sonnet's tests let more through, costs a later step review (median $0.28), a correction (about $0.12 on Sonnet) and the main agent's turns, which were not measured: about $0.5 to $0.6. Under Opus, the corrections already come at about one for every two first rounds. Sonnet pays as long as it adds fewer than about one review round for every two chunks, and as long as its tests do not let through faults that Opus's catch. The probe below tried it.
 
 ## Recommendation
 
 1. **Keep the rule: a test that passes already is still written.** Asking only for tests that fail against the stubs would drop the bounds of the new behavior and the cases a narrower rule still accepts: 109 of the 161 tests, each proved by a mutant. The step review would then ask for them again as test findings, as it already did for 27 more. These tests cost under $10 in 18 sessions. They are no excess of caution: they are the half of the spec that test-first cannot make red.
 2. **Say why a test may pass**, in the agent's *The valid red*. Name the five reasons found here: a limit of the new behavior, a case the narrowed rule accepted already, behavior kept or asked by the spec to be proved, a type-level case, a declaration that holds its value. Have the test-author name the reason, per test, in its output. A test that passes for none of these reasons misses its behavior, and the test-author fixes it before the record. That costs a line per test and takes nothing away. The evidence that it would catch anything is thin: in the 26 chunks, the reviewers' mutants caught no test that passed for no reason. So this is optional.
 3. **Count each test once in `red_check.not_red`**: the distinct new tests that pass at a chunk's first valid red, without the re-runs. The figures that opened this study were up to twice the real ones, and up to three times elsewhere.
-4. **Decide the model on the probe, not on these figures.** The tests that pass are not where the cost goes. What would make the agent cheaper is a cheaper price per token, which the probe tries.
+4. **Stay on Opus for now, and try Sonnet only behind a guard.** In the probe, Sonnet's tests were as good as Opus's for a third of the cost. But in 2 of its 4 runs it broke a rule. The first, an invalid red, is caught by `red-check.sh` and costs a round. The second is a read of the source the chunk changes. Nothing mechanical catches it, and it undoes what the agent is for. A guard must first refuse the test-author's reads of the source under change: a task of its own, to be designed. Then one release on Sonnet, watched through the red-check rounds and the step reviews' test findings, would settle it. At stake: about two thirds of the test-author's cost, about $48 over the 18 sessions, $2.70 a session.
 
-The changes of 2. and 3. touch `agents/step-test-author.md`, the main agent's hand-off to the step review in `skills/build/phases/l-chunk.md`, and `scripts/telemetry.py` with its test: tasks of their own.
+The changes of 2. and 3. touch `agents/step-test-author.md`, the main agent's hand-off to the step review in `skills/build/phases/l-chunk.md`, and `scripts/telemetry.py` with its test. Those of 4. touch the agent's model and the guard. Each is a task of its own.
 
 ## The probe of a cheaper model
 
-Pending: the owner runs a probe in the project's repository and gives back its output. On four past chunks, it runs the test-author on Opus and on Sonnet in the same conditions, from the chunk's base commit:
+The owner ran the probe in the project's repository on 2026-12-22. It ran the test-author on Opus and on Sonnet, one run each, on four past chunks, from each chunk's base commit, in a worktree of its own:
 
-- one chunk with 35 tests that passed at its first red;
-- one with 21;
-- an ordinary chunk with none;
-- one whose step review took four rounds.
+- **A**: a validation rule narrowed, the chunk with 35 tests that passed at its first red;
+- **B**: a client's auth header and token renewal, with 21;
+- **C**: a session renewal use case, an ordinary chunk with none;
+- **D**: an API serving static files, whose step review took four rounds.
 
-It measures, for each run and for the build's own suite: the red, the category of each test that passes, whether the tests pass on the chunk's real code, a mutation score on 8 to 12 mutants written once per chunk before either run, the spec's cases covered, and the tokens.
+Before either run, an Opus agent wrote 12 mutants per chunk from the chunk's real code. The build's own suite (`ref`) was scored on the same mutants. The probe left out the stub step of the implementer, so each run wrote every stub itself, the changed declarations included.
+
+| chunk | run | new tests | pass at the red | valid red | pass on the real code | mutants killed | spec cases | calls | cost |
+|---|---|---|---|---|---|---|---|---|---|
+| A | ref | 92 | 37 | yes | 92 | 12/12 | 44/44 | | |
+| A | opus | 88 | 37 | yes | 88 | 11/12 | 44/44 | 11 | $0.46 |
+| A | sonnet | 88 | 37 | yes | 88 | 11/12 | 44/44 | 6 | $0.16 |
+| B | ref | 45 | 21 | yes | 45 | 12/12 | 12/12 | | |
+| B | opus | 34 | 14 | yes | 34 | 12/12 | 12/12 | 22 | $1.08 |
+| B | sonnet | 39 | 18 | **no**: 3 errors | 39 | 12/12 | 12/12 | 9 | $0.33 |
+| C | ref | 14 | | (no stubs to run against) | 14 | 12/12 | 7/7 | | |
+| C | opus | 11 | 0 | yes | 11 | 12/12 | 7/7 | 15 | $0.87 |
+| C | sonnet | 14 | 0 | yes | 14 | 12/12 | 7/7 | 10 | $0.29 |
+| D | ref | 30 | | (no stubs to run against) | 30 | 11/12 | 16/16 | | |
+| D | opus | 16 | 5 | yes | 16 | 11/12 | 16/16 | 14 | $0.54 |
+| D | sonnet | 16 | 5 | yes | 16 | 11/12 | 16/16 | 6 | $0.17 |
+
+- **The tests' worth is the same.** Both models killed the same mutants, covered every case the spec lists, and wrote no test that fails on the real code. Both missed the same mutant of A: the build's suite kills it only with a case its step review asked for. That is the step review's part, whatever the model.
+- **The tests that pass at the red fall into the categories of 2.**: 37 in A (accepted before, kept), 14 and 18 in B (limits, one kept), 5 in D (limits, one kept). None was *other*.
+- **Sonnet costs a third**: $0.96 for the four runs against $2.95. Half of that comes from the price. The other half comes from fewer calls (31 against 62) and less output (42k tokens against 69k).
+- **Sonnet broke two rules in four runs:**
+  - In B, its red is not valid. 3 tests fail on an error thrown before their assertion. A build's `red-check.sh` would refuse it and send the test-author back for a round.
+  - In C, it read the source the chunk changes (`cat` of six source files), to write its stubs, and said so in its report. The agent's rule forbids exactly that: "Never the source the chunk changes". Its tests may then come from the code and not from the spec, and no script notices.
+- **Opus kept the rules**, and worked around the missing stub step by adding to the changed declarations without reading them. Sonnet left those declarations unchanged, which gave a red typecheck at the base. In a build, the implementer's stub step puts them in place, so this difference belongs to the probe.
+
+One run per model per chunk measures no variance. What the probe shows is that Sonnet writes tests that are just as good, more cheaply, and keeps the agent's rules less reliably. One breach is caught by a script. The other is not.
 
 ## Limits
 
-- One project, one model at one effort, four versions (0.6.0 to 0.7.0), and 18 sessions. The confidence is medium for the categories, and low for the costs of 4., which are upper bounds.
+- One project, one model at one effort, four versions (0.6.0 to 0.7.0), and 18 sessions; the probe, one run per model on four chunks. The confidence is medium for the categories, and low for the costs of 4., which are upper bounds.
 - The categories come from each test's name, its spec and its reviewer's report, not from running each test again. A test's border between "limit" and "kept" is a judgment.
 - The cost of a single test is not measured. 4. spreads each chunk's cost over its tests, which overstates parametrized cases.
 - The reviewers' reports say whether a mutant broke a test, not how many mutants were written for these tests alone.
