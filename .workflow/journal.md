@@ -3,7 +3,7 @@
 branch: docs/repo/green-tests-study
 tier: S
 command: task
-phase: close/review
+phase: close/check
 base: 6fb2348
 started: 2026-12-22T08:27:09Z
 verify_red_streak: 0
@@ -33,6 +33,7 @@ Decisions of the human (2026-12-22):
 
 - `red_check.not_red` counts each test once: the distinct new tests passing at a chunk's first valid red, not every re-run (study 2026-12-22, recommendation 3).
 - step-test-author names why each test that passes already may pass, from the five reasons of the study; the main agent hands it to the step review (study 2026-12-22, recommendation 2, optional).
+- A guard that refuses step-test-author's reads of the source the chunk changes, the condition for trying it on Sonnet; then a release on Sonnet watched through red-check rounds and step reviews' test findings (study 2026-12-22, recommendation 4; probe docs/probes/2026-12-22-test-author-sonnet.md).
 
 ## Log
 
@@ -46,3 +47,5 @@ Decisions of the human (2026-12-22):
 - 2026-12-22T10:48:05Z final review round 1 on 93ba68b: 0 blocking; 5 suggestions, applied as docs fixes
 - 2026-12-22T10:55:16Z close-review-a58341c: .git/overload/kept/docs/repo/green-tests-study/close-review-a58341c.md
 - 2026-12-22T10:55:16Z final review round 2 on a58341c: 0 blocking; 2 suggestions applied (count 6 not 7, pronoun)
+- 2026-12-22T11:00:48Z checkpoint: study done, 3 backlog candidates, no lessons
+- 2026-12-22T11:39:18Z human asked: '4 run su quante?'; effort: all 8 test-author runs at high (probe transcripts), mutants' agents at medium; note corrected: 2 of Sonnet's 4 vs 0 of Opus's 4, the C read pushed by the missing stub step
