@@ -1,31 +1,288 @@
 #!/usr/bin/env bash
-# PreToolUse hook on Bash: inside a Workflow Overload task, refuses a `git commit`
+# PreToolUse hook on Bash, Read and Grep: inside a Workflow Overload task, refuses a `git commit`
 # or `git merge` typed directly, since commits go through commit.sh, on the
 # tree verify checked, and merges through integrate.sh. Silent without a
 # journal, and cheap: Python only runs when one exists. With the telemetry
 # on, it records a denial, and the session's effort level when it changes,
 # in the session the hook's input names: the only hook of the plugin whose
-# input carries the effort.
+# input carries the effort, from the main agent's Bash calls only. Also
+# refuses the test-author's Read, Grep or Bash command that reads the source
+# its chunk changes (the spec's chunk line of the journal's phase
+# l/chunk-<n>/<step>), as a deny the agent sees and goes on from: the other
+# callers' Reads and Greps end before any Python starts. Fails open on
+# whatever it cannot read.
 journal="${CLAUDE_PROJECT_DIR:-$PWD}/.workflow/journal.md"
 [[ -f "$journal" ]] || exit 0
 input="$(cat)"
+tool_re='"tool_name"[[:space:]]*:[[:space:]]*"(Read|Grep)"'
+if [[ "$input" =~ $tool_re ]]; then
+  [[ "$input" == *overload:step-test-author* ]] || exit 0
+fi
+if [[ "$input" == *overload:step-test-author* ]]; then
+  root="${CLAUDE_PROJECT_DIR:-$PWD}"
+  scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  # shellcheck source=lib.sh
+  source "$scripts/lib.sh"
+  cd "$root" || exit 0
+  GUARD_SCRIPTS="$scripts"
+  GUARD_ROOT="$root"
+  GUARD_PHASE="$(journal_get phase)"
+  GUARD_SPEC="$(journal_get spec)"
+  GUARD_TESTS_GLOB="$(cfg tests_glob)"
+  GUARD_INTEGRATE_GLOB="$(cfg integrate_tests_glob)"
+  GUARD_RULES="$(cfg rules)"
+  export GUARD_SCRIPTS GUARD_ROOT GUARD_PHASE GUARD_SPEC GUARD_TESTS_GLOB GUARD_INTEGRATE_GLOB GUARD_RULES
+fi
 out="$(GUARD_INPUT="$input" python3 - <<'PY'
-import json, os, re, sys
+import json, os, re, subprocess, sys
 try:
     data = json.loads(os.environ.get("GUARD_INPUT") or "{}")
 except json.JSONDecodeError:
     sys.exit(0)
 if not isinstance(data, dict):
     sys.exit(0)
-command = str((data.get("tool_input") or {}).get("command", ""))
+tool_input = data.get("tool_input")
+tool_input = tool_input if isinstance(tool_input, dict) else {}
+command = str(tool_input.get("command", ""))
 deny = ""
+
+
+POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z",
+         "lower": "a-z", "space": " \\t\\n\\r\\f\\v", "blank": " \\t",
+         "punct": "!-/:-@\\[-`{-~", "xdigit": "0-9A-Fa-f",
+         "cntrl": "\\x00-\\x1f\\x7f", "print": " -~", "graph": "!-~"}
+
+
+def class_end(glob, i):
+    """Index of the `]` closing the class opened at `i`, or -1."""
+    j = i + 1
+    if glob[j:j + 1] in ("!", "^"):
+        j += 1
+    if glob[j:j + 1] == "]":
+        j += 1
+    while j < len(glob):
+        if glob.startswith("[:", j) and glob.find(":]", j + 2) > 0:
+            j = glob.find(":]", j + 2) + 2
+        elif glob[j] == "\\":
+            j += 2
+        elif glob[j] == "]":
+            return j
+        else:
+            j += 1
+    return -1
+
+
+def glob_regex(glob):
+    try:
+        return glob_compile(glob)
+    except re.error:
+        return re.compile(r"(?!)")
+
+
+def glob_compile(glob):
+    out, i = "", 0
+    while i < len(glob):
+        if glob.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif glob.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif glob[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif glob[i] == "?":
+            out += "[^/]"
+            i += 1
+        elif glob[i] == "[" and class_end(glob, i) > 0:
+            end = class_end(glob, i)
+            body = glob[i + 1:end]
+            neg = body[:1] in ("!", "^")
+            body = body[1:] if neg else body
+            items, j = "", 0
+            while j < len(body):
+                named = re.match(r"\[:(\w+):\]", body[j:])
+                if named and named.group(1) in POSIX:
+                    items += POSIX[named.group(1)]
+                    j += named.end()
+                elif named:
+                    raise re.error("unknown class")
+                else:
+                    if body[j] == "\\" and j + 1 < len(body):
+                        first, j = body[j + 1], j + 2
+                    else:
+                        first, j = body[j], j + 1
+                    items += re.escape(first)
+                    if (body[j:j + 1] == "-" and j + 1 < len(body)
+                            and not body.startswith("[:", j + 1)):
+                        j += 1
+                        if body[j] == "\\" and j + 1 < len(body):
+                            last, j = body[j + 1], j + 2
+                        else:
+                            last, j = body[j], j + 1
+                        if ord(last) >= ord(first):
+                            items += "-" + re.escape(last)
+            out += "(?!/)[" + ("^" if neg else "") + items + "]"
+            i = end + 1
+        else:
+            out += re.escape(glob[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def split(value):
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def is_source(rel, globs, rules):
+    if any(g.match(rel) for g in globs):
+        return False
+    parts = rel.split("/")
+    if set(parts[:-1]) & {"test", "tests", "__tests__", "spec", "specs",
+                          "fixtures", "testdata", "__mocks__"}:
+        return False
+    if rel == ".workflow" or rel.startswith(".workflow/"):
+        return False
+    for rule in rules:
+        rule = os.path.normpath(rule)
+        if rel == rule or rel.startswith(rule + "/"):
+            return False
+    return not rel.endswith((".md", ".rst"))
+
+
+def protected_files():
+    """(real root, the chunk's protected files, relative), or None: any failure fails open."""
+    env = os.environ
+    match = re.match(r"^l/chunk-(\d+)/(\w+)$", env.get("GUARD_PHASE", ""))
+    spec_file = env.get("GUARD_SPEC", "")
+    root = env.get("GUARD_ROOT", "")
+    if not (match and spec_file and root and os.path.isfile(spec_file)):
+        return None
+    sys.path.insert(0, env["GUARD_SCRIPTS"])
+    import spec
+    with open(spec_file, encoding="utf-8") as handle:
+        chunk = spec.sources(handle.read(), int(match.group(1)))
+    chunk = [os.path.normpath(c) for c in chunk if not re.search(r"[*?\[]", c)]
+    if not chunk:
+        return None
+    globs = [glob_regex(g) for g in split(env.get("GUARD_TESTS_GLOB")) + split(env.get("GUARD_INTEGRATE_GLOB"))]
+    rules = split(env.get("GUARD_RULES"))
+    real_root = os.path.realpath(root)
+    listed = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+                            cwd=root, capture_output=True).stdout
+    files = set(n.decode("utf-8", "surrogateescape") for n in listed.split(b"\0") if n)
+    if match.group(2) in ("implement", "verify", "review", "commit"):
+        for c in chunk:
+            start = os.path.join(root, c)
+            if os.path.isfile(start):
+                files.add(c)
+            for dirpath, dirs, names in os.walk(start):
+                dirs[:] = [d for d in dirs if d != ".git"]
+                files.update(os.path.relpath(os.path.join(dirpath, n), root) for n in names)
+    found = []
+    for rel in sorted(files):
+        if not any(rel == c or rel.startswith(c + "/") for c in chunk):
+            continue
+        if is_source(rel, globs, rules):
+            found.append(rel)
+    return real_root, found
+
+
+def expand_braces(glob):
+    found = re.search(r"\{([^{}]*)\}", glob)
+    if not found:
+        return [glob]
+    out = []
+    for alt in found.group(1).split(","):
+        out += expand_braces(glob[:found.start()] + alt + glob[found.end():])
+    return out
+
+
+def glob_hits(glob, below):
+    """Whether a Grep `glob` searches the path below the directory: a leading `!` excludes."""
+    if glob.startswith("!"):
+        return not glob_hits(glob[1:], below)
+    for one in expand_braces(glob):
+        regex = glob_regex(one.lstrip("/"))
+        if regex.match(below) or regex.match(below.rsplit("/", 1)[-1]):
+            return True
+    return False
+
+
+def named_in(command, rel, root):
+    """Whether the command names `rel` as a word, an append to it apart."""
+    forms = {rel, "./" + rel, os.path.join(root, rel), os.path.join(os.path.realpath(root), rel)}
+    alt = "|".join(re.escape(f) for f in sorted(forms, key=len, reverse=True))
+    end = r"""(?=$|[\s'";|&)])"""
+    command = re.sub(r""">>\s*['"]?(?:""" + alt + r""")['"]?""" + end, " ", command)
+    return re.search(r"""(?:^|[\s'"=<>])(?:""" + alt + r""")""" + end, command) is not None
+
+
+def refused_read():
+    """(path, kind) of the chunk's source the call reads, or None."""
+    tool = data.get("tool_name")
+    protected = protected_files()
+    if not protected or not protected[1]:
+        return None
+    real_root, files = protected
+    root = os.environ["GUARD_ROOT"]
+    real = {os.path.realpath(os.path.join(real_root, rel)): rel for rel in files}
+
+    def resolve(path):
+        return os.path.realpath(os.path.join(root, path))
+
+    if tool == "Read":
+        file_path = str(tool_input.get("file_path", ""))
+        return (real.get(resolve(file_path)), "") if file_path else None
+    if tool == "Grep":
+        target = resolve(str(tool_input.get("path") or "") or ".")
+        if target in real:
+            return real[target], ""
+        if tool_input.get("output_mode") != "content" or os.path.commonpath([real_root, target]) != real_root:
+            return None
+        glob = tool_input.get("glob")
+        prefix = target.rstrip("/") + "/"
+        for path, rel in real.items():
+            if path.startswith(prefix):
+                if not (isinstance(glob, str) and glob) or glob_hits(glob, path[len(prefix):]):
+                    return rel, "dir"
+        return None
+    for rel in files:
+        if named_in(command, rel, root):
+            return rel, ""
+    return None
+
+
+hit = None
+if data.get("agent_type") == "overload:step-test-author" and os.environ.get("GUARD_ROOT"):
+    try:
+        hit = refused_read()
+    except Exception:
+        hit = None
+if hit and hit[0]:
+    found, kind = hit
+    if kind == "dir":
+        advice = "Narrow the Grep with `path` or `glob` to the tests, helpers and declarations."
+    else:
+        advice = f"Take signatures from the spec and from the declarations it does not change; append a stub at the file's end with `cat >> {found}` without reading it; report a signature found only in that source as a gap of the spec, and stop."
+    deny = json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": f"{found} is source this chunk changes, and the test-author does not read it. {advice}",
+    }})
+    print(deny)
+    print(str(data.get("session_id") or "") if re.match(r"^[A-Za-z0-9-]+$", str(data.get("session_id") or "")) else "")
+    print("")
+    sys.exit(0)
+if data.get("tool_name") in ("Read", "Grep"):
+    sys.exit(0)
 if re.search(r"\bgit\s+(-C\s+\S+\s+)?(commit|merge)(?![-\w])", command):
     deny = json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": "A Workflow Overload task is open on this branch: commit with the plugin's commit.sh after a green verify.sh, and merge with integrate.sh after the human's go.",
     }})
-effort = data.get("effort")
+effort = None if data.get("agent_type") else data.get("effort")
 if isinstance(effort, dict):
     effort = effort.get("level")
 effort = effort if isinstance(effort, str) and re.match(r"^[a-z]{1,20}$", effort) else ""

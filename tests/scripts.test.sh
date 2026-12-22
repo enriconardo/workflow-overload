@@ -580,6 +580,515 @@ test_guard_denies_commit_and_merge_only_inside_a_task() {
   expect_eq "$(guard "bash $SCRIPTS/commit.sh msg")" "" "commit.sh allowed"
 }
 
+# The read guard: step-test-author's reads of the source its chunk changes.
+# rg_project [<chunk 2's line>]: an L task at phase l/chunk-2/test, its
+# config's rules `CLAUDE.md, docs/adr/` and tests_glob the default, its
+# spec's chunk 1 naming src/b.py and chunk 2 the line given, by default
+# RG_CHUNK2; every file committed but src/new.py, which HEAD lacks.
+# shellcheck disable=SC2016 # backticks of the spec's text
+RG_CHUNK2='- [ ] 2. Read (test-first): `src/a.py:10-12`, `tests/test_a.py`, `tests/helpers.py`, `docs/adr/0009-x.md`, `README.md`, `src/new.py`; cases: 1, 2'
+
+rg_project() {
+  set_config rules 'CLAUDE.md, docs/adr/'
+  git add -A && git commit -qm "chore(repo): rules"
+  open_l_task
+  mkdir -p src/pkg tests docs/adr
+  printf 'def a():\n    return 1\n' >src/a.py
+  printf 'def b():\n    return 2\n' >src/b.py
+  printf 'def m():\n    return 3\n' >src/pkg/m.py
+  printf 'from src.a import a\n\ndef test_a():\n    assert a() == 1\n' >tests/test_a.py
+  printf 'def helper():\n    return 0\n' >tests/helpers.py
+  printf '# 0009: x\n' >docs/adr/0009-x.md
+  git add -A && git commit -qm "feat(greet): the source"
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  write_spec approved '- [x] 1. B (test-first): `src/b.py`; cases: 4' "${1:-$RG_CHUNK2}"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/test
+}
+
+# read_input <file_path> [<agent_type>, `-` for none] [<more keys, JSON>]:
+# a Read's hook input as Claude Code sends it, by the test-author by default.
+read_input() {
+  python3 -c '
+import json, sys
+d = {"session_id": "session-2", "transcript_path": "/x/session-2.jsonl", "hook_event_name": "PreToolUse",
+     "tool_name": "Read", "tool_input": {"file_path": sys.argv[1]}, "tool_use_id": "toolu_1"}
+if sys.argv[2] != "-":
+    d["agent_id"] = "a36447fb226b337f5"
+    d["agent_type"] = sys.argv[2]
+d.update(json.loads(sys.argv[3]) if sys.argv[3] else {})
+print(json.dumps(d, separators=(",", ":")))' "$1" "${2:-overload:step-test-author}" "${3:-}"
+}
+
+rg_guard() {
+  CLAUDE_PROJECT_DIR="${RG_ROOT:-$REPO}" bash "$SCRIPTS/guard.sh"
+}
+
+# rg_deny_reason <hook output>: prints the reason of a PreToolUse deny, and
+# fails on any other output.
+rg_deny_reason() {
+  python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])["hookSpecificOutput"]
+except Exception:
+    sys.exit(1)
+if d.get("hookEventName") != "PreToolUse" or d.get("permissionDecision") != "deny":
+    sys.exit(1)
+print(d.get("permissionDecisionReason", ""))' "$1"
+}
+
+# read_denied <read_input's arguments>: the guard denies the Read, exit 0;
+# its reason in RG_REASON.
+read_denied() {
+  local input out
+  input="$(read_input "$@")"
+  out="$(rg_guard <<<"$input")" || fail "the guard failed on a Read of $1: $out"
+  RG_REASON="$(rg_deny_reason "$out")" || fail "a Read of $1 not denied: '$out'"
+}
+
+# read_allowed <read_input's arguments> [<label>]: the guard prints nothing,
+# exit 0.
+read_allowed() {
+  local input out
+  input="$(read_input "$@")"
+  out="$(rg_guard <<<"$input" 2>&1)" || fail "the guard failed on a Read of $1: $out"
+  expect_eq "$out" "" "a Read of $1${4:+, $4}"
+}
+
+test_read_guard_denies_the_test_author_s_read_of_its_chunk_s_source() {
+  rg_project
+  read_denied "$REPO/src/a.py"
+  [[ "$RG_REASON" == *"src/a.py"* ]] || fail "the reason names no path: $RG_REASON"
+  [[ "$RG_REASON" == *"cat >>"* ]] || fail "the reason does not say to append: $RG_REASON"
+  read_denied src/a.py
+  read_denied ./src/a.py
+  read_denied src/../src/a.py
+  (cd "$WORK" && read_denied src/a.py)
+}
+
+test_read_guard_denies_under_a_root_inside_a_tests_folder() {
+  rg_project
+  mkdir -p "$WORK/tests"
+  cp -a "$REPO" "$WORK/tests/proj"
+  RG_ROOT="$WORK/tests/proj"
+  read_denied src/a.py
+  read_denied "$WORK/tests/proj/src/a.py"
+  read_denied ./src/a.py
+  read_allowed "$WORK/tests/proj/tests/test_a.py"
+}
+
+test_read_guard_allows_the_tests_helpers_rules_docs_and_other_chunks() {
+  rg_project
+  read_denied "$REPO/src/a.py"
+  read_allowed "$REPO/tests/test_a.py"
+  read_allowed "$REPO/tests/helpers.py"
+  read_allowed "$REPO/docs/adr/0009-x.md"
+  read_allowed "$REPO/README.md"
+  read_allowed tests/test_a.py
+  read_allowed "$REPO/src/b.py" "" "" "chunk 1 only"
+}
+
+test_read_guard_allows_every_other_caller() {
+  rg_project
+  read_denied "$REPO/src/a.py"
+  read_allowed "$REPO/src/a.py" -
+  read_allowed "$REPO/src/a.py" overload:step-implementer
+  read_allowed "$REPO/src/a.py" - '{"transcript_path":"/x/overload:step-test-author.jsonl"}'
+}
+
+test_read_guard_acts_only_in_a_chunk_s_phases_inside_a_task() {
+  rg_project
+  read_denied "$REPO/src/a.py"
+  bash "$SCRIPTS/journal.sh" set phase l/spec
+  read_allowed "$REPO/src/a.py"
+  bash "$SCRIPTS/journal.sh" set phase close/check
+  read_allowed "$REPO/src/a.py"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/test
+  read_denied "$REPO/src/a.py"
+  rm .workflow/journal.md
+  read_allowed "$REPO/src/a.py"
+}
+
+test_read_guard_protects_a_file_the_chunk_creates_from_the_implement_step() {
+  rg_project
+  printf 'def new():\n    raise NotImplementedError\n' >src/new.py
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/red
+  read_allowed "$REPO/src/new.py"
+  read_denied "$REPO/src/a.py"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/implement
+  read_denied "$REPO/src/new.py"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/review
+  read_denied "$REPO/src/new.py"
+}
+
+test_read_guard_fails_open() {
+  rg_project
+  read_denied "$REPO/src/a.py"
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  local one='- [x] 1. B (test-first): `src/b.py`; cases: 4'
+  write_spec approved "$one"
+  read_allowed "$REPO/src/a.py" "" "" "no chunk 2"
+  # shellcheck disable=SC2016
+  write_spec approved "$one" '- [ ] 2. Read (test-first): `src/a.py`; cases: 1' '- [ ] 2. Again (test-first): `src/a.py`; cases: 2'
+  read_allowed "$REPO/src/a.py" "" "" "chunk 2 twice"
+  # shellcheck disable=SC2016
+  write_spec approved "$one" '- [ ] 2. Read: `src/a.py`; cases: 1'
+  read_allowed "$REPO/src/a.py" "" "" "a chunk line without a type"
+  write_spec approved "$one" '- [ ] 2. Read (test-first): the reader; cases: 1'
+  read_allowed "$REPO/src/a.py" "" "" "a files part with no path"
+  write_spec approved "$one" "$RG_CHUNK2"
+  read_denied "$REPO/src/a.py"
+  printf '{"session_id":"session-2","agent_type":"overload:step-test-author","tool_name":"Read","tool_input":{"file_path":"%s"' "$REPO/src/a.py" >"$WORK/bad.json"
+  out="$(rg_guard <"$WORK/bad.json" 2>&1)" || fail "the guard failed on an input that is not JSON: $out"
+  expect_eq "$out" "" "an input that is not JSON"
+  rm .workflow/specs/s.md
+  read_allowed "$REPO/src/a.py" "" "" "the spec missing"
+  write_spec approved "$one" "$RG_CHUNK2"
+  read_denied "$REPO/src/a.py"
+  sed -i.bak '/^spec:/d' .workflow/journal.md && rm .workflow/journal.md.bak
+  ! grep -q '^spec:' .workflow/journal.md || fail "the journal still names a spec"
+  read_allowed "$REPO/src/a.py" "" "" "a journal without spec"
+}
+
+test_read_guard_telemetry_records_a_refused_read_as_a_guard_deny() {
+  t_on
+  rg_project
+  read_allowed "$REPO/tests/test_a.py"
+  read_denied "$REPO/src/a.py"
+  expect_eq "$(t_field guard_deny task_id session-2 | wc -l | tr -d ' ')" 1 "guard_deny events"
+  [[ "$(t_field guard_deny task_id session-2)" =~ ^[0-9a-f-]{36}$ ]] || fail "task_id: $(t_field guard_deny task_id session-2)"
+}
+
+test_read_guard_allows_a_path_outside_the_root() {
+  rg_project
+  mkdir -p "$WORK/x/src"
+  cp src/a.py "$WORK/x/src/a.py"
+  read_denied "$REPO/src/a.py"
+  read_allowed /tmp/x/src/a.py
+  read_allowed "$WORK/x/src/a.py"
+}
+
+test_read_guard_reads_a_chunk_s_bare_paths() {
+  rg_project '- [ ] 2. Read (test-first): src/a.py, tests/test_a.py; cases: 1'
+  read_denied "$REPO/src/a.py"
+  read_allowed "$REPO/tests/test_a.py"
+}
+
+test_read_guard_protects_the_files_under_a_chunk_s_directory() {
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/pkg`; cases: 1'
+  read_denied "$REPO/src/pkg/m.py"
+  read_denied src/pkg/m.py
+  read_allowed "$REPO/src/a.py"
+  printf 'def new():\n    raise NotImplementedError\n' >src/pkg/new.py
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/red
+  read_allowed "$REPO/src/pkg/new.py"
+  read_denied "$REPO/src/pkg/m.py"
+}
+
+test_read_guard_allows_each_exclusion_alone() {
+  set_config integrate_tests_glob 'e2e/**'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/a.py`, `docs/adr/x.json`, `.workflow/notes.txt`, `src/a_test.py`, `e2e/flow.py`; cases: 22'
+  mkdir -p e2e
+  echo '{}' >docs/adr/x.json
+  echo notes >.workflow/notes.txt
+  printf 'def test_x():\n    assert True\n' >src/a_test.py
+  printf 'def test_flow():\n    assert True\n' >e2e/flow.py
+  git add -A && git commit -qm "test(greet): more files"
+  read_denied "$REPO/src/a.py"
+  read_allowed "$REPO/docs/adr/x.json" "" "" "under a rules entry"
+  read_allowed "$REPO/.workflow/notes.txt" "" "" "under .workflow"
+  read_allowed "$REPO/src/a_test.py" "" "" "tests_glob"
+  read_allowed "$REPO/e2e/flow.py" "" "" "integrate_tests_glob"
+}
+
+# git quotes a path with a non-ASCII byte in a listing without -z.
+test_read_guard_protects_a_committed_path_that_git_quotes() {
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/café.py`; cases: 1'
+  printf 'def cafe():\n    return 4\n' >src/café.py
+  git add -A && git commit -qm "feat(greet): a quoted path"
+  read_denied "$REPO/src/café.py"
+  read_denied src/café.py
+}
+
+test_read_guard_matches_a_bracket_class_of_tests_glob_as_git_does() {
+  set_config tests_glob '**/check_[a-z]*.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/check_a.py`, `src/check_m.py`, `src/check_9.py`; cases: 22'
+  printf 'def test_a():\n    assert True\n' >src/check_a.py
+  printf 'def test_m():\n    assert True\n' >src/check_m.py
+  printf 'def check_9():\n    return 9\n' >src/check_9.py
+  git add -A && git commit -qm "test(greet): bracketed names"
+  read_allowed "$REPO/src/check_a.py" "" "" "matched by [a-z]"
+  read_allowed "$REPO/src/check_m.py" "" "" "inside the range [a-z]"
+  read_denied "$REPO/src/check_9.py"
+}
+
+# git's glob: a reversed range, `[z-a]`, stands for its first endpoint alone.
+test_read_guard_reads_a_reversed_range_of_tests_glob_as_git_does() {
+  set_config tests_glob '**/check_[z-a]*.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/check_z.py`, `src/check_m.py`; cases: 22'
+  printf 'def test_z():\n    assert True\n' >src/check_z.py
+  printf 'def check_m():\n    return 1\n' >src/check_m.py
+  git add -A && git commit -qm "test(greet): a reversed range"
+  read_allowed "$REPO/src/check_z.py" "" "" "matched by [z-a], its first endpoint"
+  read_denied "$REPO/src/check_m.py"
+}
+
+# git's glob: a bracket class, negated included, never matches a `/`.
+test_read_guard_s_bracket_class_never_matches_a_slash() {
+  set_config tests_glob 'src/check[!_]a.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/check/a.py`; cases: 22'
+  mkdir -p src/check
+  printf 'def a():\n    return 1\n' >src/check/a.py
+  git add -A && git commit -qm "feat(greet): a nested source"
+  read_denied "$REPO/src/check/a.py"
+}
+
+test_read_guard_matches_a_named_class_of_tests_glob_as_git_does() {
+  set_config tests_glob '**/check_[[:alpha:]]*.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/check_a.py`, `src/check_b.py`, `src/check_9.py`; cases: 22'
+  printf 'def test_a():\n    assert True\n' >src/check_a.py
+  printf 'def test_b():\n    assert True\n' >src/check_b.py
+  printf 'def check_9():\n    return 9\n' >src/check_9.py
+  git add -A && git commit -qm "test(greet): named classes"
+  read_allowed "$REPO/src/check_a.py" "" "" "matched by [[:alpha:]]"
+  read_allowed "$REPO/src/check_b.py" "" "" "matched by [[:alpha:]], b not in the word alpha"
+  read_denied "$REPO/src/check_9.py"
+}
+
+# git's glob: a backslash escapes a class's character, `]` included, and
+# stands for that character alone; a class name git does not know, `word`
+# included, makes its glob match nothing.
+test_read_guard_matches_a_class_s_escapes_and_names_as_git_does() {
+  set_config tests_glob '**/check_[\]]*.py, **/check_[\!]*.py, **/check_[[:foo:]]*.py, **/check_[[:word:]]*.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/check_]a.py`, `src/check_!a.py`, `src/check_\a.py`, `src/check_:a.py`, `src/check_wa.py`; cases: 22'
+  local f
+  for f in ']' '!' "\\" ':' w; do
+    printf 'def check():\n    return 1\n' >"src/check_${f}a.py"
+  done
+  git add -A && git commit -qm "test(greet): escaped and named classes"
+  read_allowed "$REPO/src/check_]a.py" "" "" "matched by [\]]"
+  read_allowed "$REPO/src/check_!a.py" "" "" "matched by [\!]"
+  read_denied "$REPO/src/check_\a.py"
+  read_denied "$REPO/src/check_:a.py"
+  read_denied "$REPO/src/check_wa.py"
+}
+
+# A class that does not compile makes its own glob match nothing, and the
+# guard still refuses.
+test_read_guard_s_glob_with_a_bad_class_matches_nothing() {
+  set_config tests_glob '**/check_[[:foo:]]*.py, **/test_*.py'
+  rg_project
+  read_denied "$REPO/src/a.py"
+}
+
+test_read_guard_starts_no_python_on_a_read_not_by_the_test_author() {
+  rg_project
+  mkdir -p "$WORK/fake"
+  printf '#!/usr/bin/env bash\ntouch %q\n' "$WORK/python-started" >"$WORK/fake/python3"
+  chmod +x "$WORK/fake/python3"
+  local input out
+  input="$(read_input "$REPO/src/a.py" -)"
+  out="$(PATH="$WORK/fake:$PATH" rg_guard <<<"$input" 2>&1)" || fail "the guard failed: $out"
+  expect_eq "$out" "" "the main agent's Read"
+  [[ ! -e "$WORK/python-started" ]] || fail "a Python started on the main agent's Read"
+  input="$(read_input "$REPO/src/a.py")"
+  PATH="$WORK/fake:$PATH" rg_guard <<<"$input" >/dev/null 2>&1 || true
+  [[ -e "$WORK/python-started" ]] || fail "no Python started on the test-author's Read: the fake is not on the PATH"
+}
+
+# call_input <tool_name> <tool_input, JSON> [<agent_type>, `-` for none]
+# [<more keys, JSON>]: a tool call's hook input, by the test-author by default.
+call_input() {
+  python3 -c '
+import json, sys
+d = {"session_id": "session-2", "transcript_path": "/x/session-2.jsonl", "hook_event_name": "PreToolUse",
+     "tool_name": sys.argv[1], "tool_input": json.loads(sys.argv[2]), "tool_use_id": "toolu_1"}
+if sys.argv[3] != "-":
+    d["agent_id"] = "a36447fb226b337f5"
+    d["agent_type"] = sys.argv[3]
+d.update(json.loads(sys.argv[4]) if sys.argv[4] else {})
+print(json.dumps(d, separators=(",", ":")))' "$1" "$2" "${3:-overload:step-test-author}" "${4:-}"
+}
+
+# cmd_json <command>: a Bash call's tool_input.
+cmd_json() {
+  python3 -c 'import json, sys; print(json.dumps({"command": sys.argv[1]}))' "$1"
+}
+
+# call_denied <call_input's arguments>: the guard denies the call, exit 0;
+# its reason in RG_REASON.
+call_denied() {
+  local input out
+  input="$(call_input "$@")"
+  out="$(rg_guard <<<"$input")" || fail "the guard failed on $1 $2: $out"
+  RG_REASON="$(rg_deny_reason "$out")" || fail "$1 $2 not denied: '$out'"
+}
+
+# call_allowed <call_input's arguments>: the guard prints nothing, exit 0.
+call_allowed() {
+  local input out
+  input="$(call_input "$@")"
+  out="$(rg_guard <<<"$input" 2>&1)" || fail "the guard failed on $1 $2: $out"
+  expect_eq "$out" "" "$1 $2${3:+ by $3}"
+}
+
+test_read_guard_denies_a_grep_of_a_protected_file_in_any_mode() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"files_with_matches"}'
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"count"}'
+  call_denied Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"tests/test_a.py","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}' -
+  call_allowed Grep '{"pattern":"def","path":"src/a.py","output_mode":"content"}' overload:step-implementer
+}
+
+test_read_guard_denies_a_content_grep_of_a_directory_holding_a_protected_file() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content"}'
+  [[ "$RG_REASON" == *"path"* || "$RG_REASON" == *"glob"* ]] || fail "the reason names neither path nor glob: $RG_REASON"
+  call_denied Grep "{\"pattern\":\"def\",\"path\":\"$REPO/src\",\"output_mode\":\"content\"}"
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.md"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"a.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.{md,py}"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"files_with_matches"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"count"}'
+}
+
+test_read_guard_takes_the_root_for_a_grep_without_a_path() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","path":"tests","output_mode":"content"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"files_with_matches"}'
+}
+
+test_read_guard_matches_a_grep_glob_on_a_protected_path_s_name_or_path_below() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"a.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/*.py"}'
+}
+
+test_read_guard_reads_a_negated_grep_glob_as_ripgrep_does() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.md"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!*.md"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!*.py"}'
+}
+
+test_read_guard_expands_every_brace_group_of_a_grep_glob() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src,lib}/*.{py,md}"}'
+}
+
+test_read_guard_denies_a_bash_command_naming_a_protected_path() {
+  rg_project
+  local cmd
+  for cmd in 'cat src/a.py' 'sed -n 1,5p ./src/a.py' "grep -n def $REPO/src/a.py" 'cat "src/a.py"' 'cat src/a.py | head'; do
+    call_denied Bash "$(cmd_json "$cmd")"
+  done
+  [[ "$RG_REASON" == *"src/a.py"* ]] || fail "the reason names no path: $RG_REASON"
+  [[ "$RG_REASON" == *"cat >>"* ]] || fail "the reason does not say to append: $RG_REASON"
+  call_allowed Bash "$(cmd_json 'cat src/a.py')" -
+  call_allowed Bash "$(cmd_json 'cat src/a.py')" overload:step-implementer
+  call_allowed Bash "$(cmd_json 'cat tests/test_a.py')"
+}
+
+test_read_guard_denies_a_bash_command_naming_a_protected_path_between_its_delimiters() {
+  rg_project
+  local cmd
+  for cmd in 'python3 - <src/a.py' 'x --file=src/a.py' 'cat src/a.py;' './src/a.py' \
+    '(cat src/a.py)' 'cat src/a.py&& ls' 'cat src/a.py|head'; do
+    call_denied Bash "$(cmd_json "$cmd")"
+  done
+}
+
+test_read_guard_denies_a_bash_command_naming_a_file_under_a_chunk_s_directory() {
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/pkg`; cases: 12'
+  call_denied Bash "$(cmd_json 'cat src/pkg/m.py')"
+  call_allowed Bash "$(cmd_json 'cat src/a.py')"
+}
+
+test_read_guard_allows_an_append_to_a_protected_path() {
+  rg_project
+  local body=$'def new():\n    raise NotImplementedError\nEOF'
+  call_denied Bash "$(cmd_json 'cat src/a.py')"
+  call_allowed Bash "$(cmd_json "cat >> src/a.py <<'EOF'"$'\n'"$body")"
+  call_allowed Bash "$(cmd_json "cat <<'EOF' >>src/a.py"$'\n'"$body")"
+  call_allowed Bash "$(cmd_json 'cat >> "src/a.py"')"
+  call_denied Bash "$(cmd_json 'cat src/a.py >> out.txt')"
+}
+
+test_read_guard_allows_a_bash_command_naming_no_protected_path() {
+  rg_project
+  mkdir -p "$WORK/x/src"
+  cp src/a.py "$WORK/x/src/a.py"
+  call_denied Bash "$(cmd_json 'cat src/a.py')"
+  call_allowed Bash "$(cmd_json 'python3 -m pytest tests/test_a.py')"
+  call_allowed Bash "$(cmd_json 'cat /tmp/x/src/a.py')"
+  call_allowed Bash "$(cmd_json "cat $WORK/x/src/a.py")"
+  call_allowed Bash "$(cmd_json 'cat src/a.pyc')"
+}
+
+test_read_guard_keeps_refusing_a_commit_typed_directly() {
+  rg_project
+  local reason
+  call_denied Bash "$(cmd_json 'git commit -m x')" -
+  reason="$RG_REASON"
+  [[ -n "$reason" ]] || fail "the commit's refusal has no reason"
+  call_denied Bash "$(cmd_json 'git commit -m x')"
+  expect_eq "$RG_REASON" "$reason" "the test-author's commit refused with the existing reason"
+  call_denied Bash "$(cmd_json 'git commit -m x')" overload:step-implementer
+  expect_eq "$RG_REASON" "$reason" "the implementer's commit refused with the existing reason"
+}
+
+test_read_guard_records_the_effort_only_from_the_main_agent_s_bash_calls() {
+  t_on
+  rg_project
+  call_allowed Bash "$(cmd_json ls)" - '{"effort":"high"}'
+  expect_eq "$(t_field effort level session-2)" high "the session's effort"
+  call_allowed Bash "$(cmd_json ls)" overload:step-test-author '{"effort":"max"}'
+  call_allowed Bash "$(cmd_json ls)" overload:step-implementer '{"effort":{"level":"medium"}}'
+  read_allowed "$REPO/tests/test_a.py" overload:step-test-author '{"effort":"max"}'
+  read_denied "$REPO/src/a.py" overload:step-test-author '{"effort":"max"}'
+  expect_eq "$(t_field effort level session-2)" high "no effort from a subagent's call or a Read"
+  call_allowed Bash "$(cmd_json ls)" - '{"effort":"max"}'
+  expect_eq "$(t_field effort level session-2)" $'high\nmax' "the main agent's effort"
+}
+
+# Which tools the plugin's PreToolUse entries route to guard.sh: a matcher is
+# matched whole, as a regex, by Claude Code; empty or `*` matches every tool.
+test_hooks_route_bash_read_and_grep_to_the_guard_and_not_glob() {
+  local routed
+  routed="$(python3 - "$SCRIPTS/../hooks/hooks.json" <<'EOF'
+import json, re, sys
+entries = json.load(open(sys.argv[1]))["hooks"].get("PreToolUse", [])
+matchers = [e.get("matcher", "") for e in entries
+            if any("guard.sh" in h.get("command", "") for h in e.get("hooks", []))]
+for tool in ("Bash", "Read", "Grep", "Glob", "Edit", "Write"):
+    if any(m in ("", "*") or re.fullmatch(m, tool) for m in matchers):
+        print(tool)
+EOF
+)"
+  expect_eq "$routed" $'Bash\nRead\nGrep' "the tools routed to guard.sh"
+}
+
+test_step_test_author_runs_on_sonnet_at_effort_high() {
+  local front
+  front="$(sed -n '2,/^---$/p' "$SCRIPTS/../agents/step-test-author.md")"
+  grep -qx 'model: sonnet' <<<"$front" || fail "no 'model: sonnet' in the frontmatter"
+  grep -qx 'effort: high' <<<"$front" || fail "no 'effort: high' in the frontmatter"
+  expect_eq "$(grep -c '^model:' <<<"$front")" 1 "one model"
+}
+
 session_start() {
   printf '{"source":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/session-start.sh"
 }

@@ -4,6 +4,9 @@
   spec.py status <doc>        the frontmatter's status: draft, approved, done
                               or dropped
   spec.py chunks <spec>       a line per chunk: <n> <open|done> <type> <first step>
+  spec.py sources <spec> <n>  the paths of chunk <n>'s files part, one per
+                              line, `:lines` dropped; refused for a chunk
+                              the spec lacks
   spec.py depends <spec>      the files of the frontmatter's depends_on, one
                               per line: those main must not have changed
                               since the approval for a build to start as is
@@ -144,6 +147,31 @@ def chunks(text):
         rest = body[kind.end():]
         found.append(Chunk(number, mark != " ", kind.group(1).replace(" ", "-"), first_step(kind.group(1), rest)))
     return found
+
+FILES_END = re.compile(r";\s+(?:cases|signatures|dependencies|inputs):")
+LINES_SUFFIX = re.compile(r":\d[\d,\-]*$")
+
+
+def sources(text, n):
+    """The paths of the files part of chunk `n`'s line, `:lines` dropped."""
+    chunks(text)
+    for line in section(text, "Chunks"):
+        match = LINE.match(line.rstrip())
+        if match and int(match.group(2)) == n:
+            break
+    else:
+        return []
+    body = match.group(3)
+    rest = body[TYPE.search(body).end():]
+    end = FILES_END.search(rest)
+    files = rest[:end.start()] if end else rest
+    found = re.findall(r"`([^`]+)`", files)
+    if not found:
+        for item in files.split(","):
+            words = item.split()
+            if words and ("/" in words[0] or "." in words[0]):
+                found.append(words[0])
+    return [LINES_SUFFIX.sub("", path) for path in found]
 
 
 def frontmatter(text, wanted):
@@ -587,6 +615,13 @@ def run(command, args):
     if command == "link":
         named = link(text)
         return ["%s\t%d" % named] if named else []
+    if command == "sources":
+        if not (args[1].isascii() and args[1].isdigit()):
+            raise SpecError("%s is not a chunk number" % args[1], where=args[0])
+        found = sources(text, int(args[1]))
+        if not found:
+            raise SpecError("chunk %s has no files" % args[1], where=args[0])
+        return found
     if command == "chunks":
         return [
             "%d\t%s\t%s\t%s" % (chunk.number, "done" if chunk.done else "open", chunk.type, chunk.first_step)
@@ -637,11 +672,11 @@ def started_and_specs(args):
     return started, paths
 
 
-ARGUMENTS = {"status": 1, "dropped": 1, "chunks": 1, "depends": 1, "link": 1, "check": 1, "steps": 1, "revision": 2}
+ARGUMENTS = {"status": 1, "dropped": 1, "chunks": 1, "depends": 1, "link": 1, "check": 1, "steps": 1, "revision": 2, "sources": 2}
 # The commands that take an item's states: their least count of arguments.
 WITH_STATES = {"items": 1, "next": 1, "opens": 2}
 USAGE = (
-    "Usage: spec.py status <doc> | chunks <spec> | depends <spec> | link <spec> | ready <spec>... "
+    "Usage: spec.py status <doc> | chunks <spec> | sources <spec> <n> | depends <spec> | link <spec> | ready <spec>... "
     "| check <plan> | items|next <plan> [--started <n>]... [<spec>...] "
     "| opens <plan> <n> [--started <n>]... [<spec>...] | steps <plan> | revision <old> <new> | dropped <doc>"
 )

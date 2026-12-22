@@ -559,5 +559,97 @@ class PlanMainTest(unittest.TestCase):
                 self.assertIn("Usage: spec.py", err)
 
 
+# A spec's chunk lines whose files part holds paths in backticks, as
+# agents/spec-splitter.md writes them, with a title holding backticks and a
+# colon of its own, and later parts holding backticks too.
+SOURCES = """---
+status: approved
+---
+
+# x
+
+## Why
+- [ ] 2. not a chunk (test-first): `src/why.py`
+
+## Chunks
+- [ ] 1. The spec's chunk paths: `sources(text, n)` and `spec.py sources` (test-first): `plugins/overload/scripts/spec.py` (with its docstring), `tests/test_spec.py`; cases: 26, 27
+- [ ] 2. Guard (test-first): `src/a.py:10-12`, `tests/test_a.py`, `tests/helpers.py`, `docs/adr/0009-x.md`, `README.md`, `src/new.py`; cases: 1, 2; signatures: `guard(input)`, `src/sig.py`; dependencies: `left-pad`; inputs: `.workflow/inputs/x/mock.png`
+- [ ] 3. Bare words beside (test-first): `src/c.py` and src/bare.py, the `src/pkg` folder; cases: 3
+- [ ] 4. A semicolon of its own (test-first): `src/d.py` (its header; its docstring), `src/e.py`; inputs: `src/in.py`
+- [ ] 5. Bare paths (test-first): src/a.py, tests/test_a.py; cases: 1
+- [ ] 6. Bare with words (no test-first): src/a.py:3 (its header too), the config, Makefile, docs/x.md as written, setup.cfg; dependencies: left-pad
+- [ ] 7. One bare path (no test-first): README.md
+- [ ] 8. Bare with later parts (test-first): src/page.ts; cases: 7; inputs: .workflow/inputs/x/mock.png; signatures: page(x.y)
+- [ ] 9. Signatures first (test-first): `src/s.py`; signatures: `f(x)`, `src/sig.py`
+- [ ] 10. Bare folders (test-first): src/pkg, bin/run; cases: 1
+"""
+
+
+class SourcesTest(unittest.TestCase):
+    def test_the_backticked_paths_of_the_files_part_in_order(self):
+        self.assertEqual(spec.sources(SOURCES, 1), ["plugins/overload/scripts/spec.py", "tests/test_spec.py"])
+        self.assertEqual(
+            spec.sources(SOURCES, 2),
+            ["src/a.py", "tests/test_a.py", "tests/helpers.py", "docs/adr/0009-x.md", "README.md", "src/new.py"],
+        )
+
+    def test_bare_words_beside_backticked_paths_are_not_read(self):
+        self.assertEqual(spec.sources(SOURCES, 3), ["src/c.py", "src/pkg"])
+
+    def test_the_files_part_ends_at_the_semicolon_that_opens_a_part(self):
+        self.assertEqual(spec.sources(SOURCES, 4), ["src/d.py", "src/e.py"])
+        self.assertEqual(spec.sources(SOURCES, 9), ["src/s.py"])
+
+    def test_without_backticks_the_items_holding_a_slash_or_a_dot(self):
+        self.assertEqual(spec.sources(SOURCES, 5), ["src/a.py", "tests/test_a.py"])
+        self.assertEqual(spec.sources(SOURCES, 6), ["src/a.py", "docs/x.md", "setup.cfg"])
+        self.assertEqual(spec.sources(SOURCES, 7), ["README.md"])
+        self.assertEqual(spec.sources(SOURCES, 8), ["src/page.ts"])
+        self.assertEqual(spec.sources(SOURCES, 10), ["src/pkg", "bin/run"])
+
+    def test_the_greet_spec_bare_paths(self):
+        self.assertEqual(spec.sources(TEXT, 2), ["src/greet.ts"])
+        self.assertEqual(spec.sources(TEXT, 7), ["src/page.ts"])
+
+    def test_a_chunk_that_does_not_exist_has_no_paths(self):
+        self.assertEqual(spec.sources(SOURCES, 42), [])
+        self.assertEqual(spec.sources(TEXT, 9), [])
+
+    def test_a_spec_spec_py_refuses_raises(self):
+        twice = "## Chunks\n- [ ] 1. A (test-first): `a.py`\n- [x] 1. B (test-first): `b.py`\n"
+        untyped = "## Chunks\n- [ ] 1. Something: `a.py`\n- [ ] 2. Other (test-first): `c.py`\n"
+        for n in (1, 2, 42):
+            with self.subTest(n=n):
+                with self.assertRaisesRegex(spec.SpecError, "chunk 1 is numbered twice"):
+                    spec.sources(twice, n)
+                with self.assertRaisesRegex(spec.SpecError, "chunk 1 has no type"):
+                    spec.sources(untyped, n)
+
+    def test_the_command_prints_them_one_a_line(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = os.path.join(work, "s.md")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(SOURCES)
+            code, out, _ = run("sources", path, "2")
+            self.assertEqual(
+                (code, out),
+                (0, "src/a.py\ntests/test_a.py\ntests/helpers.py\ndocs/adr/0009-x.md\nREADME.md\nsrc/new.py\n"),
+            )
+            code, out, _ = run("sources", path, "5")
+            self.assertEqual((code, out), (0, "src/a.py\ntests/test_a.py\n"))
+
+    def test_the_command_refuses_a_chunk_it_lacks_or_a_missing_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = os.path.join(work, "s.md")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(SOURCES)
+            for args in [(path, "42"), (os.path.join(work, "missing.md"), "1")]:
+                with self.subTest(args):
+                    code, out, err = run("sources", *args)
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(out, "")
+                    self.assertTrue(err.strip())
+
+
 if __name__ == "__main__":
     unittest.main()
