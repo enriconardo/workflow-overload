@@ -3,7 +3,7 @@
 branch: docs/repo/green-tests-study
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 6fb2348
 started: 2026-12-22T08:27:09Z
 verify_red_streak: 0
@@ -51,3 +51,4 @@ Decisions of the human (2026-12-22):
 - 2026-12-22T11:39:18Z human asked: '4 run su quante?'; effort: all 8 test-author runs at high (probe transcripts), mutants' agents at medium; note corrected: 2 of Sonnet's 4 vs 0 of Opus's 4, the C read pushed by the missing stub step
 - 2026-12-22T11:50:31Z close-review-824c627: .git/overload/kept/docs/repo/green-tests-study/close-review-824c627.md
 - 2026-12-22T11:50:31Z final review round 3 on 824c627: 0 blocking; 3 wording suggestions applied
+- 2026-12-22T12:04:07Z human: 'tienili tutti e tre, vai col merge'
