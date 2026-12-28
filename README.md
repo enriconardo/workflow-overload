@@ -448,7 +448,7 @@ It deploys `main`'s `server/` only, clean; makes the admin token when neither si
 
 - Branch: `<type>/<scope>/<description>`, types `feature`, `fix`, `refactor`, `test`, `docs`, `chore`; scope `scripts`, `skill`, `agents`, `hooks`, `server` or `repo`.
 - Commit: `[<scope>] <type>: <summary>`, the type one of `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`; summary imperative, lowercase, no trailing period, at most 72 characters in all; a body when the why is not obvious.
-- A release bumps `version` in `plugins/overload/.claude-plugin/plugin.json`; a change that breaks existing configs bumps the minor version.
+- A release bumps `version` in `plugins/overload/.claude-plugin/plugin.json` and adds its section to [the changelog](CHANGELOG.md); a change that breaks existing configs bumps the minor version.
 
 ## Roadmap
 

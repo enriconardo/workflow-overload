@@ -65,6 +65,6 @@ The checks run directly in the dev container, with no wrapper. The config's `che
 
 - Branch: `<type>/<scope>/<description>`, types `feature, fix, refactor, test, docs, chore`, scope `scripts`, `skill`, `agents`, `hooks`, `server` or `repo`.
 - Commit: `[<scope>] <type>: <summary>`, the scope as for branches, the type one of `feat, fix, refactor, perf, test, docs, build, ci, chore`; summary imperative, lowercase, no trailing period, at most 72 characters in all; a body when the why is not obvious.
-- Integration by local merge to `main` (`git merge --no-ff`), a personal project with no pull requests. When the work is done, stop for a checkpoint with the owner before merging; on their go-ahead, merge and delete the feature branch, without pushing; without it, the work is discussed again. A release bumps `version` in `plugin.json`.
+- Integration by local merge to `main` (`git merge --no-ff`), a personal project with no pull requests. When the work is done, stop for a checkpoint with the owner before merging; on their go-ahead, merge and delete the feature branch, without pushing; without it, the work is discussed again. A release bumps `version` in `plugin.json` and adds its section to `CHANGELOG.md`.
 - A merge commit's subject is `[<scope>] <type>: merge <branch>`, with the branch's scope and type (`fix: merge fix/…`, `chore: merge chore/…`).
 - A probe's results are recorded in `docs/probes/<date>-<name>.md`, committed as soon as its task merges.

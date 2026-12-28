@@ -81,10 +81,19 @@ class Fixtures(unittest.TestCase):
                 self.assertEqual(record["plugin_version"], path.parent.name)
                 schema.validate(record)
 
+    def records_of(self, version):
+        return [json.loads(p.read_text(encoding="utf-8"))
+                for p in sorted((FIXTURES / version).glob("*.json"))]
+
     def test_the_0_7_0_records_cover_both_kinds(self):
-        kinds = {json.loads(p.read_text(encoding="utf-8"))["kind"]
-                 for p in (FIXTURES / "0.7.0").glob("*.json")}
-        self.assertEqual(kinds, {"run", "defect"})
+        self.assertEqual({r["kind"] for r in self.records_of("0.7.0")}, {"run", "defect"})
+
+    def test_the_0_8_0_records_cover_both_kinds_and_the_new_fields(self):
+        found = self.records_of("0.8.0")
+        self.assertEqual({r["kind"] for r in found}, {"run", "defect"})
+        for field in ("counted_chunks", "spec_id"):
+            self.assertTrue(any(field in r for r in found), field)
+        self.assertTrue(any("check_workflow_files" in r["config_keys"] for r in found))
 
 
 class RefusesUnknown(unittest.TestCase):
