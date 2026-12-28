@@ -60,6 +60,7 @@ CRASHED = 6 * HOUR       # an events file idle this long, with no end, is taken
 TRANSCRIPT_WAIT = 5
 TIMEOUT = 5
 OPENERS = ("resume", "fork")
+MAX_INT = 10 ** 12       # the largest count the server takes (its schema.py)
 MAX_GAP = 300            # seconds between a session's entries: longer is a pause
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -290,13 +291,36 @@ def checkpoints(entered):
 SPEC_ID_FORM = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
+def is_count(value):
+    """What the server takes as a count: one field it refuses costs the whole
+    record. JSON's true and false are no counts, though Python's int."""
+    return type(value) is int and 0 <= value <= MAX_INT
+
+
+def count(value):
+    return value if is_count(value) else 0
+
+
+def not_red(checks):
+    """The new tests that passed at each chunk's first valid red check: a
+    later one lists them again. `again` marks one whose chunk had a valid red
+    already, maybe in another session. A check without a chunk (an event of an
+    older plugin) counts on its own."""
+    total, seen = 0, set()
+    for e in checks:
+        chunk = e.get("chunk")
+        if e.get("again") is True or chunk in seen:
+            continue
+        if chunk is not None:
+            seen.add(chunk)
+        total += count(e.get("green"))
+    return total
+
+
 def run_fields(events, spans, session_start):
     """The run record's own fields, from the task's events in the session."""
     def named(name):
         return [e for e in events if e.get("event") == name]
-
-    def count(value):
-        return value if isinstance(value, int) and value >= 0 else 0
 
     rows, entered = phases(spans)
     fields = {"phases": rows}
@@ -318,7 +342,7 @@ def run_fields(events, spans, session_start):
             }
     checks = [e for e in named("red_check") if e.get("result") == "valid"]
     if named("red_check"):
-        fields["red_check"] = {"valid": len(checks), "not_red": sum(count(e.get("green")) for e in checks)}
+        fields["red_check"] = {"valid": len(checks), "not_red": not_red(checks)}
     refusals = {}
     for e in named("refusal"):
         match = re.match(r"^([\w.-]+):(\d+)$", str(e.get("at") or ""))
@@ -337,13 +361,15 @@ def run_fields(events, spans, session_start):
                             for k in ("proposed", "kept_by_critic", "kept_by_human")}
     merged = named("merged")
     if merged:
-        fields["size"] = {k: count(merged[-1].get(k)) for k in ("chunks", "files", "added", "removed")}
+        size = {k: merged[-1].get(k, 0) for k in ("chunks", "files", "added", "removed")}
+        if all(is_count(value) for value in size.values()):
+            fields["size"] = size
     opens = [i for i, e in enumerate(events) if e.get("event") == "task_open"]
     recent = events[opens[-1]:] if opens else events
     counts = [e for e in recent if e.get("event") == "size_count"]
     if counts:
         value = counts[-1].get("chunks")
-        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        if is_count(value):
             fields["counted_chunks"] = value
     for e in reversed(recent):
         value = e.get("spec_id")
@@ -542,10 +568,6 @@ def read_transcript(path):
     # Placed in time, the main agent first at one time.
     out.sort(key=lambda c: (c["t"], c["agent"] != "main"))
     return out, sorted(stamps)
-
-
-def count(value):
-    return value if isinstance(value, int) and value >= 0 else 0
 
 
 def token_fields(calls, active, rows):

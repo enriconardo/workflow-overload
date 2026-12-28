@@ -135,6 +135,46 @@ class Fields(unittest.TestCase):
         self.assertEqual(record["guard_denies"], 1)
         self.assertEqual(record["red_check"], {"valid": 1, "not_red": 1})
 
+    def test_not_red_counts_a_chunk_s_first_valid_red_check(self):
+        made = make([
+            event(0, "command", name="build"),
+            event(1, "task_open", A, kind="build", phase="l/chunk-1/test"),
+            event(2, "red_check", A, result="invalid", chunk=1),
+            event(3, "red_check", A, result="valid", green=5, chunk=1),
+            event(4, "red_check", A, result="valid", green=6, chunk=1, again=True),
+            event(5, "red_check", A, result="valid", green=5, chunk=1),
+            event(6, "red_check", A, result="valid", green=2, chunk=2),
+        ])
+        self.assertEqual(made[A]["red_check"], {"valid": 4, "not_red": 7})
+
+    def test_not_red_leaves_out_a_chunk_first_checked_in_another_session(self):
+        made = make([
+            event(0, "command", name="build"),
+            event(1, "phase", A, kind="build", name="l/chunk-1/review"),
+            event(2, "red_check", A, kind="build", result="valid", green=5, chunk=1, again=True),
+        ])
+        self.assertEqual(made[A]["red_check"], {"valid": 1, "not_red": 0})
+
+    def test_a_size_the_server_refuses_is_left_out(self):
+        for bad in (10 ** 12 + 1, "1" * 17, True):
+            with self.subTest(files=bad):
+                record = make([
+                    event(0, "command", name="task"),
+                    event(1, "task_open", A, phase="s/implement"),
+                    event(2, "merged", A, chunks=0, files=bad, added=10, removed=1),
+                ])[A]
+                self.assertNotIn("size", record)
+                self.assertEqual(record["outcome"], "merged")
+
+    def test_the_largest_size_the_server_takes_is_kept(self):
+        self.assertEqual(getattr(telemetry, "MAX_INT", None), schema.MAX_INT)
+        record = make([
+            event(0, "command", name="task"),
+            event(1, "task_open", A, phase="s/implement"),
+            event(2, "merged", A, files=1, added=schema.MAX_INT, removed=0),
+        ])[A]
+        self.assertEqual(record["size"], {"chunks": 0, "files": 1, "added": schema.MAX_INT, "removed": 0})
+
     def test_the_envelope_from_the_session_s_start_and_its_effort(self):
         made = make([
             event(0, "session_start", source="startup", fork_mode="off", background_tasks="on",
@@ -231,7 +271,7 @@ class SpecFields(unittest.TestCase):
         self.assertEqual(record.get("spec_id"), SPEC_ID)
 
     def test_a_malformed_size_count_is_left_out(self):
-        for bad in ("03", "x", True, False):
+        for bad in ("03", "x", True, False, 10 ** 12 + 1):
             with self.subTest(chunks=bad):
                 made = telemetry.records([
                     event(0, "command", name="task"),

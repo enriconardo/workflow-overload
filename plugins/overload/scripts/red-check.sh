@@ -159,9 +159,16 @@ restore_code() {
 }
 trap restore_code EXIT
 
+# The base is made on the chunk's HEAD: one on this HEAD says that the chunk
+# had a valid red already.
+had_red=0
+if git rev-parse -q --verify "$base_ref" >/dev/null && [[ "$(git rev-parse "$base_ref^")" == "$(git rev-parse HEAD)" ]]; then
+  had_red=1
+fi
+
 if ((without_code)); then
   base_tree="$(git rev-parse 'HEAD^{tree}')"
-  if git rev-parse -q --verify "$base_ref" >/dev/null && [[ "$(git rev-parse "$base_ref^")" == "$(git rev-parse HEAD)" ]]; then
+  if ((had_red)); then
     base_tree="$(git rev-parse "$base_ref^{tree}")"
   fi
   kept="$(mktemp -d)"
@@ -296,12 +303,17 @@ if ((status != 0)); then
   printf -v outputs '%s, ' "${written[@]}"
   echo "The runners' output: ${outputs%, }."
 fi
+# The telemetry counts a chunk's tests that pass already once, at its first
+# valid red: `again` says that this one is not.
+extra=()
+[[ ! "$(journal_get phase)" =~ ^l/chunk-([0-9]+)/ ]] || extra+=(chunk="${BASH_REMATCH[1]}")
 if ((status)); then
-  telemetry_event red_check result=invalid
+  telemetry_event red_check result=invalid ${extra[@]+"${extra[@]}"}
 else
   passing=0
   [[ ! -s "$green" ]] || passing="$(grep -c . "$green" || true)"
-  telemetry_event red_check result=valid green="$passing"
+  ((!had_red)) || extra+=(again=true)
+  telemetry_event red_check result=valid green="$passing" ${extra[@]+"${extra[@]}"}
 fi
 ((status)) || red_done
 exit "$status"
