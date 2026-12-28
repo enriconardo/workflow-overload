@@ -194,6 +194,16 @@ test_branch_refuses_an_item_that_cannot_open() {
   open_item S feature/greet/again 1 >/dev/null || fail "the record of a deleted branch still counts"
 }
 
+test_a_deleted_branch_s_item_does_not_pass_to_a_task_of_the_same_name() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  rm .workflow/journal.md
+  git switch -q main
+  git branch -q -D feature/greet/name
+  open_task feature/greet/name
+  [[ ! -e .git/overload/items/feature/greet/name ]] || fail "a task of no item works item 1"
+}
+
 test_plan_item_says_whether_a_task_can_open_an_item() {
   plan_on_main
   expect_eq "$(bash "$SCRIPTS/plan.sh" item "$PLAN" 1)" "item 1 (S estimated), Name: a task can open it"

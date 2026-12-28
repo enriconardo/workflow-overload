@@ -379,6 +379,33 @@ test_red_check_without_code_runs_the_suite_against_the_stubs() {
   expect_eq "$(cat other.ts)" "more code" "the new file is back"
 }
 
+test_branch_clears_what_a_deleted_branch_of_its_name_left() {
+  fake_runner
+  open_l_task
+  write_test greet.test.ts "case a notimpl"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  printf 'the map\n' >"$WORK/map.md"
+  bash "$SCRIPTS/journal.sh" keep map "$WORK/map.md" >/dev/null
+  # what must stay: the records of a branch whose name only starts the same
+  git update-ref refs/overload/suite/feature/greet/default-name-2/1 HEAD
+  rm -r __tests__ .workflow/journal.md
+  git switch -q main
+  git branch -q -D feature/greet/default-name
+  out="$(bash "$SCRIPTS/branch.sh" L feature/greet/default-name "$(intent)")"
+  [[ "$out" == *"Cleared what a deleted branch of this name left"* ]] || fail "$out"
+  expect_eq "$(git for-each-ref --format='%(refname)' refs/overload)" refs/overload/suite/feature/greet/default-name-2/1
+  [[ ! -e .git/overload/kept/feature/greet/default-name ]] || fail "the kept map stayed"
+  [[ ! -e .git/overload/red-check-green/feature/greet/default-name ]] || fail "the green lists stayed"
+  write_test greet.test.ts "case a notimpl"
+  [[ "$(bash "$SCRIPTS/suite.sh" record)" == *"Recorded suite 1 "* ]] || fail "the old suite's number goes on"
+}
+
+test_branch_says_nothing_of_a_name_that_left_nothing() {
+  out="$(bash "$SCRIPTS/branch.sh" L feature/greet/default-name "$(intent)")"
+  [[ "$out" != *"Cleared"* ]] || fail "$out"
+}
+
 test_red_check_without_code_and_no_valid_red_before_runs_against_head() {
   fake_runner
   set_config run_tests 'ls; python3 runner.py {files}'

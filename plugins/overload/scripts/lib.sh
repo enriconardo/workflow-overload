@@ -635,6 +635,23 @@ item_records() {
   done < <(find "$dir" -type f | sort)
 }
 
+# clear_branch_records <branch>: removes what the scripts keep of a branch
+# outside its tree: the suite's records, the stubs' state, the kept files,
+# the green lists, the item it works. Fails when there was nothing.
+clear_branch_records() {
+  local ref path found=1
+  while IFS= read -r ref; do
+    git update-ref -d "$ref"
+    found=0
+  done < <(git for-each-ref --format='%(refname)' "refs/overload/suite/$1" "refs/overload/base/$1")
+  for path in "$(state_dir)/kept/$1" "$(green_lists "$1")" "$(item_records_dir)/$1"; do
+    [[ -e "$path" ]] || continue
+    rm -rf -- "$path"
+    found=0
+  done
+  return "$found"
+}
+
 # work_name <n|acceptance>: a record's work, for a message.
 work_name() {
   if [[ "$1" == acceptance ]]; then echo "the acceptance"; else echo "item $1"; fi

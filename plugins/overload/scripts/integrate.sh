@@ -309,12 +309,8 @@ fi
 # measure against the branch's upstream instead, and refuse one pushed and
 # then committed on.
 git branch -q -D "$branch"
-for ref in $(git for-each-ref --format='%(refname)' "refs/overload/suite/$branch" "refs/overload/base/$branch"); do
-  git update-ref -d "$ref"
-done
+clear_branch_records "$branch" || true
 rm -f "$verified" "$integrated"
-rm -rf "$(state_dir)/kept/$branch" "$(green_lists "$branch")"
-rm -f "$(item_records_dir)/$branch"
 telemetry_event --branch "$branch" merged ${size[@]+"${size[@]}"} ${size_extra[@]+"${size_extra[@]}"}
 telemetry_task_end "$branch"
 git log -1 --format="integrated '$branch' into '$main' as %h %s"
