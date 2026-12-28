@@ -178,7 +178,13 @@ green_phase() {
   fi
 }
 
-started="$(date +%s)"
+# The seconds of a clock that never steps, unlike date's: a container's or a
+# virtual machine's goes back and forth by seconds.
+monotonic() {
+  python3 -c 'import time; print(int(time.monotonic()))'
+}
+
+started="$(monotonic)"
 status=0
 failed=""
 # check's own exit, empty when it did not run.
@@ -262,7 +268,7 @@ if ((status == 0)) && [[ -n "$slow" ]]; then
   ((status == 0)) || failed=check_integrate
 fi
 set -e
-seconds=$(($(date +%s) - started))
+seconds=$(($(monotonic) - started))
 
 # A --fix, a snapshot written, a report git does not ignore: the tree the
 # check looked at is no longer the one in place.

@@ -237,6 +237,25 @@ test_verify_green_records_the_tree_and_red_does_not() {
   [[ ! -e "$(git rev-parse --git-path overload)/runs.log" ]] || fail "run log written"
 }
 
+# The clock of a container or a virtual machine steps: a verify must not take
+# its time from it.
+test_verify_times_itself_whatever_the_clock_does() {
+  local real
+  real="$(command -v date)"
+  mkdir -p "$WORK/bin"
+  echo 1000000 >"$WORK/clock"
+  # Each reading of the seconds is 100 before the last one.
+  cat >"$WORK/bin/date" <<SH
+#!/usr/bin/env bash
+[[ "\$*" == +%s ]] || exec "$real" "\$@"
+seconds=\$((\$(cat "$WORK/clock") - 100))
+echo "\$seconds" | tee "$WORK/clock"
+SH
+  chmod +x "$WORK/bin/date"
+  PATH="$WORK/bin:$PATH" verify_green
+  [[ "$out" =~ verify:\ green\ in\ [0-9]+s\  ]] || fail "$out"
+}
+
 test_verify_without_a_command_records_the_tree_unchecked() {
   set_config check ''
   git add -A && git commit -qm "chore(repo): no check"
