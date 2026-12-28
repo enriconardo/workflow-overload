@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "kind": "defect",
+  "record_id": "385a918f-e825-4da0-b2d0-6be171d23157",
+  "install_id": "1a8a3f71-6888-4c18-a167-41906a22eae1",
+  "task_id": "8a1578bb-8c9b-4546-be5e-8b5e4d31e502",
+  "plugin_version": "0.8.0",
+  "os": "Linux",
+  "fork_mode": "on",
+  "background_tasks": "on",
+  "config_keys": [
+    "check",
+    "main",
+    "telemetry",
+    "version"
+  ],
+  "agent": "code-explorer",
+  "plugin_file": "agents/code-explorer.md",
+  "category": "agent against its rule",
+  "changed_result": false,
+  "rule": "**The code to change**: the files and the symbols, with `file:line` as the rules say",
+  "what": "the map gives line ranges past the end of a file (416–440 in a 200-line `<file>`)",
+  "workaround": "the main agent read the files again and warned later agents",
+  "phase": "close/check",
+  "claude_code_version": "2.1.334",
+  "model": "claude-opus-5-5"
+}
