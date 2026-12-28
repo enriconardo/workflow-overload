@@ -11,8 +11,12 @@ SHELLS = {"bash", "sh", "dash", "zsh", "ksh"}
 # Words after which a command still starts.
 PREFIXES = {"!", "{", "if", "then", "elif", "else", "while", "until", "do", "time",
             "command", "exec", "env", "nohup"}
+# The options of a prefix and of a shell whose value is the next word.
+PREFIX_VALUED = {"-u", "--unset", "-C", "--chdir", "-a"}
+SHELL_VALUED = re.compile(r"^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$")
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 ASSIGNMENT = re.compile(r"^\w+\+?=")
+ANSI_QUOTED = re.compile(r"\$'((?:\\.|[^'\\])*)(?:'|\Z)", re.S)
 HEREDOC = re.compile(r"<<(-?)[ \t]*((?:'[^'\n]*'|\"[^\"\n]*\"|\\.|[^\s'\"\\;&|()<>])+)")
 REDIRECT = re.compile(r"(?:<<<|&>>?|[<>]&|>>|>\||<>|[<>])[ \t]*")
 
@@ -31,33 +35,45 @@ class Parser:
         commands, bodies, pending = [[]], [], []
         self.pipelines.append((commands, bodies))
         word = None      # the word being read, None between words
-        target = False   # whether that word is a redirection's file
+        target = ""      # the redirection whose operand that word is
+
+        def add(part):
+            nonlocal word
+            word = [] if word is None else word
+            word.append(part)
 
         def end_word():
             nonlocal word, target
             if word is not None and not target:
                 commands[-1].append("".join(word))
-            if word is not None:
-                target = False
+            elif word is not None:
+                if target == "<<<":
+                    bodies.append("".join(word))
+                target = ""
             word = None
 
         while i < len(text):
             c = text[i]
             if c == "\\":
                 if text[i + 1:i + 2] != "\n":
-                    word = (word or []) + [text[i + 1:i + 2]]
+                    add(text[i + 1:i + 2])
                 i += 2
+            elif text.startswith("$'", i):
+                quoted = ANSI_QUOTED.match(text, i)
+                add(re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)),
+                           quoted.group(1), flags=re.S))
+                i = quoted.end()
             elif c == "'":
                 end = text.find("'", i + 1)
                 end = len(text) if end < 0 else end
-                word = (word or []) + [text[i + 1:end]]
+                add(text[i + 1:end])
                 i = end + 1
             elif c == '"':
                 part, i = self.double_quoted(i + 1)
-                word = (word or []) + [part]
+                add(part)
             elif text.startswith("$(", i) or c == "`":
                 i = self.substitution(i)
-                word = (word or []) + ["$"]
+                add("$")
             elif c == "#" and word is None:
                 end = text.find("\n", i)
                 i = len(text) if end < 0 else end
@@ -77,11 +93,12 @@ class Parser:
                     i = self.parse(i + 2, True)
                     word = ["$"]
                 else:
-                    i = REDIRECT.match(text, i).end()
-                    target = True
+                    redirect = REDIRECT.match(text, i)
+                    target = redirect.group().strip()
+                    i = redirect.end()
             elif c in ";&|()\n":
                 end_word()
-                target = False
+                target = ""
                 i += 1
                 if c == "\n":
                     for delimiter, tabs, into in pending:
@@ -100,8 +117,7 @@ class Parser:
                     commands, bodies = [[]], []
                     self.pipelines.append((commands, bodies))
             else:
-                word = word or []
-                word.append(c)
+                add(c)
                 i += 1
         end_word()
         return i
@@ -110,7 +126,7 @@ class Parser:
         text, part = self.text, []
         while i < len(text) and text[i] != '"':
             if text[i] == "\\":
-                part.append(text[i + 1:i + 2])
+                part.append(text[i + 1:i + 2].strip("\n"))
                 i += 2
             elif text.startswith("$(", i) or text[i] == "`":
                 i = self.substitution(i)
@@ -145,8 +161,14 @@ class Parser:
 
 def command_words(words):
     """The words from the command's name on, without assignments and prefixes."""
-    i = 0
-    while i < len(words) and (words[i] in PREFIXES or ASSIGNMENT.match(words[i])):
+    i, prefixed = 0, False
+    while i < len(words):
+        if words[i] in PREFIXES:
+            prefixed = True
+        elif prefixed and words[i].startswith("-"):
+            i += words[i] in PREFIX_VALUED
+        elif not ASSIGNMENT.match(words[i]):
+            break
         i += 1
     return words[i:]
 
@@ -160,15 +182,15 @@ def git_subcommand(args):
 
 def shell_text(args):
     """(the text of `-c`, or None; whether the shell reads its commands from stdin)."""
-    for i, arg in enumerate(args):
-        if re.match(r"^-[a-zA-Z]*c[a-zA-Z]*$", arg):
-            rest = [a for a in args[i + 1:] if not a.startswith("-")]
-            return (rest[0] if rest else None), False
-        if re.match(r"^-[a-zA-Z]*s[a-zA-Z]*$", arg):
-            return None, True
-        if not arg.startswith("-"):
-            return None, False
-    return None, True
+    i, text, stdin = 0, False, False
+    while i < len(args) and args[i][:1] in ("-", "+"):
+        if re.match(r"^-[a-zA-Z]+$", args[i]):
+            text = text or "c" in args[i]
+            stdin = stdin or "s" in args[i]
+        i += 2 if SHELL_VALUED.match(args[i]) else 1
+    if text:
+        return (args[i] if i < len(args) else None), False
+    return None, stdin or i >= len(args)
 
 
 def runs_commit_or_merge(text):

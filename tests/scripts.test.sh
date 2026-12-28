@@ -594,6 +594,10 @@ test_guard_denies_a_commit_or_merge_wherever_it_is_a_command() {
     'x=$(git commit)' 'echo "$(git commit)"' 'echo `git merge y`' 'echo $((1 << 2)); git commit' \
     'bash -c "git commit -m x"' "sh -ec 'cd x && git merge y'" 'eval "git commit"' \
     '2>/dev/null git commit' 'a >f 2>&1 && git commit' \
+    "bash -euo pipefail -c 'git commit -m x'" "bash -o pipefail -c 'git commit'" "bash -ceuo pipefail 'git commit'" \
+    "bash --rcfile x +O extglob -c 'git commit'" $'bash -euo pipefail <<\'EOF\'\ngit commit\nEOF' "bash <<<'git commit'" \
+    'env -i git commit' 'env -u X git commit' 'time -p git commit' 'command -p git commit' \
+    $'echo $\'it\\\'s\'; git commit' $'bash -c $\'cd x\\ngit commit\'' $'bash -c "git \\\n commit"' \
     $'bash <<EOF\ngit commit\nEOF' $'bash -s <<\'EOF\'\ncd x\ngit commit\nEOF' $'cat <<EOF | sh\ngit commit\nEOF' \
     $'cat >f <<EOF\ntext\nEOF\ngit commit' $'cat >f <<-\'E F\'\n\ttext\n\tE F\ngit commit' \
     $'cat <<A <<B && git commit\na\nA\nb\nB' $'cat <<<EOF\ngit commit' $'git commit -F - <<EOF\ntext\nEOF'; do
@@ -607,6 +611,7 @@ test_guard_allows_a_command_that_only_mentions_a_commit_or_merge() {
   for command in \
     "grep -n 'git commit' README.md" "echo 'use git merge'" 'echo "a; git commit"' 'echo git commit' \
     'git log --grep "git commit"' 'git log merge' 'git commit-tree x' 'git mergetool' 'git show commit' \
+    $'echo $\'don\\\'t\' \'x; git commit\'' "bash -euo pipefail x.sh 'git commit'" "cat <<<'git commit'" \
     'ls # git commit' $'echo "a\ngit commit"' 'echo a\;git commit' \
     $'cat >f <<EOF\ngit commit -m x\nEOF' $'cat >f <<\'EOF\'\nit\'s\ngit merge y\nEOF\nls' \
     $'python3 - <<EOF\ngit commit\nEOF' $'bash x.sh <<EOF\ngit commit\nEOF' $'bash y.sh\ncat <<EOF\ngit commit\nEOF'; do

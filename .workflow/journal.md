@@ -3,7 +3,7 @@
 branch: fix/hooks/guard-commit-match
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: fdae221
 started: 2026-12-28T08:35:36Z
 verify_red_streak: 0
@@ -36,6 +36,10 @@ Backlog items, as written:
 
 ## Backlog candidates
 
+- `server/seeds/defects.py`, seed report 8: its comment says main still holds the rule with a real gap, `git -c` before the verb, which this task closes, and its quoted header line no longer matches `guard.sh`: a rerun of the `/defects` acceptance would find the report fixed. Another real gap, or a report expected as fixed. Source: final review (code-reviewer).
+
 ## Log
 
 - 2026-12-28T08:35:36Z opened on fdae221 of main
+- 2026-12-28T08:47:13Z close-review-3021898bc664: .git/overload/kept/fix/hooks/guard-commit-match/close-review-3021898bc664.md
+- 2026-12-28T08:47:13Z final review round 1 on 3021898bc6641d045b08ad78fd69c281360f18c3: 1 blocking
