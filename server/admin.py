@@ -389,6 +389,8 @@ def stored_cursor():
     if (not isinstance(cursor, dict) or not isinstance(cursor.get("received_at"), str)
             or not isinstance(cursor.get("record_ids"), list)):
         raise Failed(1, "%s: lacks received_at or record_ids" % path)
+    if not all(isinstance(i, str) for i in cursor["record_ids"]):
+        raise Failed(1, "%s: record_ids holds something other than strings" % path)
     return cursor
 
 

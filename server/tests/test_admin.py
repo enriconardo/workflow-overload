@@ -549,6 +549,18 @@ class RunsCursor(AdminTest):
                 self.assertIn("runs-cursor.json", err)
                 self.assertNotIn("new runs:", out)
 
+    def test_a_cursor_file_with_an_id_that_is_not_a_string_fails_naming_it(self):
+        self.add_at(T1)
+        for bad in ({}, [], 1, None):
+            with self.subTest(bad=bad):
+                os.makedirs(self.state_dir(), exist_ok=True)
+                with open(self.path("runs-cursor.json"), "w") as f:
+                    json.dump({"received_at": T1, "record_ids": ["a", bad]}, f)
+                code, out, err = self.run_admin("runs", "--new")
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("runs-cursor.json", err)
+                self.assertNotIn("new runs:", out)
+
     def test_cursor_files_go_in_the_servers_folder_mode_700(self):
         self.add_at(T1)
         _, cursor = self.new()
