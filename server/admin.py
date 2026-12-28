@@ -68,7 +68,7 @@ TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 NAME = re.compile(r"[A-Za-z0-9_.:/\[\]-]{1,100}")
 ESCAPE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|[@-_])")
-STRIPPED = ("Cc", "Cf", "Zl", "Zp")
+STRIPPED = ("Cc", "Cf", "Cs", "Zl", "Zp")
 
 
 class Failed(Exception):
@@ -135,7 +135,7 @@ def save_json(path, data):
 
 
 def clean(value):
-    """A server's value with terminal escapes and control characters taken out."""
+    """A server's value with terminal escapes, control characters and lone surrogates taken out."""
     if isinstance(value, str):
         value = ESCAPE.sub("", value)
         return "".join(c for c in value

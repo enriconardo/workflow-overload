@@ -192,6 +192,15 @@ class Reports(AdminTest):
         self.assertEqual(report["record"]["what"], "a red line and more")
         self.assertNotIn("\x1b", first)
 
+    def test_a_lone_surrogate_is_stripped(self):
+        self.add(records.defect(what="a lone \ud800surrogate"))
+        for command in ("reports", "claim"):
+            with self.subTest(command=command):
+                out, _ = self.ok(command)
+                out.encode("utf-8")
+                (_, report), = self.fenced(out).values()
+                self.assertEqual(report["record"]["what"], "a lone surrogate")
+
     def test_filters(self):
         self.add(records.defect())
         no_agent = records.defect(phase="task/spec", plugin_file="skills/task/phases/spec.md")
