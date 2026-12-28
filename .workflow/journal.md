@@ -3,7 +3,7 @@
 branch: fix/scripts/verify-clock
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 65b549c
 started: 2026-12-28T14:03:56Z
 verify_red_streak: 0
@@ -33,6 +33,12 @@ Backlog items, as the file writes them:
 
 ## Backlog candidates
 
+- `verify.sh:279`: the `git diff` that lists the files `check` changed has no `--ignore-submodules=none`: with `diff.ignoreSubmodules = all`, a `check` that moves a submodule passes as green. Read, not run. Source: code-reviewer.
+- Old wording "checked" left in `verify.sh:4-5`, `README.md:17`, `shared/close.md:9`. Source: code-reviewer.
+
 ## Log
 
 - 2026-12-28T14:03:56Z opened on 65b549c of main
+- 2026-12-28T14:10:02Z close-review-179c6880e7d1: .git/overload/kept/fix/scripts/verify-clock/close-review-179c6880e7d1.md
+- 2026-12-28T14:10:02Z final review round 1 on 179c6880e7d11c9b7d1a0ffac6d2e1a5192eb843: 0 blocking
+- 2026-12-28T14:14:29Z go at the checkpoint: "sì, aggiungi la voce sul submodule e fai il merge"; the wording candidate stays out

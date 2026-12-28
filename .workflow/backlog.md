@@ -85,3 +85,5 @@
 - **Telemetry: count the skips of `check`.** `verify.sh` will record a skip as an ordinary green, so `verify`'s counts and seconds mix skips and real runs: the gain cannot be measured, and the study of the chunk's verify loses its base. Needs a field in `server/schema.py`. Source: spec review of 2026-12-28-verify-skip-check, objection 6.
 
 - **A multi-line `OVERLOAD_CHECK` runs only its last line, with no warning.** `cfg` in `lib.sh` pipes the value through `tail -n 1`. Read in the code, not run. To refuse such a value, or run it whole. Source: final review of `feature/scripts/verify-skip-check` (code-reviewer).
+
+- **`verify.sh`: a `check` that moves a submodule can pass as green.** The `git diff` that lists the files `check` changed has no `--ignore-submodules=none`: with `diff.ignoreSubmodules = all` in git's config the list is empty though the tree differs, and the verify is green instead of red. Read in the code, not run. To add the flag, as in `only_workflow_files`, with a test whose `check` moves a submodule. Source: final review of `fix/scripts/verify-clock` (code-reviewer).
