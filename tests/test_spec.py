@@ -277,6 +277,7 @@ class PlanTest(unittest.TestCase):
             ("- [ ] 4. Live updates", "- [ ] Live updates", "item out of format"),
             ("- [ ] 4. Live updates", "- [ ] 3. Live updates", "item 3 is numbered twice"),
             ("covers LIVE-01; depends on 3", "covers LIVE-01; depends on three", "item 4 depends on 'three'"),
+            ("covers LIVE-01; depends on 3", "covers LIVE-01; depends on ²", "item 4 depends on '²'"),
             ("covers EXP-01; depends on 2", "covers EXP-1; depends on 2", "item 5 covers: 'EXP-1' is not a list"),
             ("- [ ] OPS-03: the seed", "- [ ] OPS-3: the seed", "acceptance step 4: its requirements are not"),
             ("- [ ] OPS-03: the seed script on a new database; time the home page ten times; the median",
@@ -360,6 +361,7 @@ class LinkTest(unittest.TestCase):
             (item_spec("approved", 3, "plans/lists.md"), "is not .workflow/plans/<name>.md"),
             (item_spec("approved", "three"), "item: three is not an item's number"),
             (item_spec("approved", 0), "item: 0 is not an item's number"),
+            (item_spec("approved", "²"), "item: ² is not an item's number"),
         ]:
             with self.subTest(text):
                 with self.assertRaisesRegex(spec.SpecError, re.escape(problem)):
@@ -533,6 +535,8 @@ class PlanMainTest(unittest.TestCase):
             (("5", ".workflow/specs/pages.md"), "item 3 is started and not ticked: one item at a time"),
             (("5", "--started", "3"), "item 3 is started and not ticked: one item at a time"),
             (("x",), "x is not an item's number"),
+            (("²",), "² is not an item's number"),
+            (("٣",), "٣ is not an item's number"),
         ]
         for args, problem in cases:
             with self.subTest(args):
@@ -552,6 +556,7 @@ class PlanMainTest(unittest.TestCase):
 
     def test_a_command_with_the_wrong_arguments_prints_the_usage(self):
         for args in [(), ("plan",), ("check",), ("items",), ("next",), ("opens", "a.md"), ("items", "a.md", "--started"),
+                     ("items", "a.md", "--started", "٣"),
                      ("revision", "a.md"), ("status", "a.md", "b.md"), ("dropped",)]:
             with self.subTest(args):
                 code, _, err = run(*args)
