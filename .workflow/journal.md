@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-status-and-stale-refs
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 734be03
 started: 2026-12-28T14:52:39Z
 verify_red_streak: 0
@@ -44,6 +44,15 @@ Two bugs of the plugin's scripts, both items of `.workflow/backlog.md`.
 
 ## Backlog candidates
 
+- the review's five suggestions: verified-integrate not cleared, branch.sh's refusal without the list, s-path.md and README wording, the generic "Cleared" line (code-reviewer)
+- main moves a submodule, a task takes main in: git add -A may revert the move; not run (code-reviewer)
+- restart.sh: a committed submodule move stays in the working tree unsaid (code-reviewer)
+- telemetry/tasks/<branch> outlives a branch deleted by hand (code-reviewer, main agent)
+- integrate.sh:278: the size's numstat misses a hidden submodule move (code-reviewer)
+
 ## Log
 
 - 2026-12-28T14:52:39Z opened on 734be03 of main
+- 2026-12-28T15:01:07Z close-review-df37e00: .git/overload/kept/fix/scripts/submodule-status-and-stale-refs/close-review-df37e00.md
+- 2026-12-28T15:01:07Z final review round 1 on df37e00: 0 blocking
+- 2026-12-28T15:04:20Z checkpoint: go, "sì, procedi così, backlog a 26 voci e merge": fix the docs, keep one candidate (main moves a submodule), drop 14 items, merge

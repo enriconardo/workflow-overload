@@ -171,8 +171,8 @@ Branch names and commit messages follow the project's rules (its CLAUDE.md, its 
 | `.workflow/plans/` | main | the plans: approved and revised by a task, an item ticked by the task that ends it, or dropped by a task with the reason; one open at a time |
 | `.workflow/inputs/<slug>/` | main | the documents given with a request, named as the spec or task that uses them |
 | `.workflow/reference/` | the working tree, briefly | the test-author's throwaway model of a type-level case; deleted before its suite is recorded |
-| `.git/overload/` | the clone | the verified tree, the tree and command of the last green `check`, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge |
-| `refs/overload/suite/<branch>/<n>` | the clone | the test-author's recorded suites, outside every branch; deleted at the merge |
+| `.git/overload/` | the clone | the verified tree, the tree and command of the last green `check`, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge; a branch deleted by hand leaves both, cleared when a task opens a branch of the same name |
+| `refs/overload/suite/<branch>/<n>` | the clone | the test-author's recorded suites, outside every branch; deleted at the merge, or when a task opens a branch with the name of one deleted by hand |
 | `.git/overload/telemetry/` | the clone | with `telemetry` on: the clone's `install_id`, the `spec_key` of the specs' ids, each task's id, the sessions' events, the defect reports held for your go, and the records sent and refused ([Telemetry](#telemetry)) |
 
 ## The workflow explained
