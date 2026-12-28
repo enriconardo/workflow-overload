@@ -124,6 +124,15 @@ open_l_task() {
   bash "$SCRIPTS/branch.sh" L "${1:-feature/greet/default-name}" "$(intent)" >/dev/null
 }
 
+# hidden_submodule: a submodule, `module`, whose moves the git config hides
+# from a plain git diff.
+hidden_submodule() {
+  git init -q module
+  git -C module commit -q --allow-empty -m "one"
+  git -c advice.addEmbeddedRepo=false add -A && git commit -qm "chore(repo): a submodule"
+  git config diff.ignoreSubmodules all
+}
+
 # refusing_hook <name> <max>: a hook in core.hooksPath that refuses a message
 # whose subject is over <max> characters.
 refusing_hook() {
