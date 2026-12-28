@@ -3,7 +3,7 @@
 branch: fix/server/admin-robustness
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 3f03bba
 started: 2026-12-28T09:23:49Z
 verify_red_streak: 0
@@ -33,6 +33,13 @@ Backlog items worked:
 
 ## Backlog candidates
 
+- `server/admin.py` module docstring: its last paragraph omits surrogates and `runs --since` omits `0 runs` (code-reviewer; proposed as a fix in this task's close instead).
+- The server crashes on a lone surrogate in a defect's `rule`, `phase` or `agent`: `schema.validate` accepts it, `Store.add` (`server/store.py:113-123`) raises `UnicodeEncodeError`; dropped connection instead of a 400, no refusal counted (code-reviewer, reproduced).
+- The config's `check` runs its suites one after the other: 319 to 330 s per verify, of which `unittest server` 84 s and `unittest tests` 19 s; they are independent and could run at the same time (main agent).
+
 ## Log
 
 - 2026-12-28T09:23:49Z opened on 3f03bba of main
+- 2026-12-28T09:45:50Z close-review-b79b560909c4: .git/overload/kept/fix/server/admin-robustness/close-review-b79b560909c4.md
+- 2026-12-28T09:45:50Z final review round 1 on b79b560909c4849fb6745cb0ea5a907af7f00b69: 0 blocking
+- 2026-12-28T09:50:50Z checkpoint: the owner's go: «sì, correggi la docstring, aggiungi entrambi i candidati e fai il merge»

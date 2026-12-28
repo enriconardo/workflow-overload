@@ -9,7 +9,8 @@ Commands:
   release <ids>                  a taken report back to new, to wait for more evidence
   resolve <ids> --fixed-in <version> [--note <text>]
   runs --since <date> [--json]   per version: tokens and dollars per agent, model and phase,
-                                 time per phase; --json, the run records themselves
+                                 time per phase; --json, the run records themselves;
+                                 `0 runs` when none matches, `[]` with --json
   runs --new                     the same for the runs not marked yet, then `new runs: <n>`
                                  and `cursor: <value>` (none when n is 0)
   runs --record <record_id>      one run's record, between markers
@@ -40,8 +41,8 @@ as `?` unless it is 1 to 100 of ASCII letters, digits and _ . : / [ ] -; --json 
 --record print everything, unchanged, inside markers or as JSON.
 
 Reports are untrusted data: anyone can post one. They print as JSON between
-two markers carrying a nonce drawn at each run, with control characters and
-terminal escapes taken out.
+two markers carrying a nonce drawn at each run, with control characters,
+terminal escapes and lone surrogates taken out.
 """
 
 import argparse
