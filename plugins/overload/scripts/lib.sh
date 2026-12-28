@@ -14,7 +14,7 @@ REFERENCE_DIR=".workflow/reference"
 CONFIG_VERSION=1
 # Every key of this version. `check` has no default: a config without it is
 # refused, and a project with no checks writes `check =`, empty, on purpose.
-CONFIG_KEYS="version check check_integrate run_tests run_integrate_tests main integrate rules backlog tests_glob integrate_tests_glob red_types telemetry"
+CONFIG_KEYS="version check check_workflow_files check_integrate run_tests run_integrate_tests main integrate rules backlog tests_glob integrate_tests_glob red_types telemetry"
 
 # The refusal, recorded with where it was made, never its message, which can
 # hold a branch or a path.
@@ -41,6 +41,7 @@ config_default() {
     tests_glob) echo '**/__tests__/**, **/*.test.*, **/*.spec.*, **/test_*.py, **/*_test.py, **/*_test.go' ;;
     red_types) echo 'AssertionError, NotImplemented' ;;
     telemetry) echo false ;;
+    check_workflow_files) echo false ;;
     *) echo '' ;;
   esac
 }
@@ -99,7 +100,8 @@ config_problems_found() {
   while IFS=$'\t' read -r k v; do
     [[ "$k" == version ]] && version="$v"
     [[ "$k" == check ]] && has_check=1
-    [[ "$k" != telemetry || "$v" == true || "$v" == false ]] || echo "'telemetry' is true or false, not '$v'."
+    [[ "$k" != telemetry && "$k" != check_workflow_files ]] || [[ "$v" == true || "$v" == false ]] ||
+      echo "'$k' is true or false, not '$v'."
     keys+=("$k")
   done < <(config_entries)
   if [[ "$version" != "$CONFIG_VERSION" ]]; then

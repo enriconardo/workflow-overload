@@ -9,12 +9,15 @@ set -euo pipefail
 #   verify.sh [--force] [--integrate] [--lines <n>]
 #
 # .git/overload/last-check holds the last run of `check` that was green and
-# changed no file: its tree, then its command. On that tree, with that
-# command, `check` is skipped, and the verify goes on as after a green one;
-# --force runs it whatever the record says, as after a change of the
-# environment, which the tree does not show. A skip writes no record. A
-# `check` that ran on a tree it could have skipped, and was red or left a
-# file changed, deletes it: the same content gave two outcomes.
+# changed no file: its tree, then its command. With that command, `check` is
+# skipped on that tree, and, unless the config's `check_workflow_files` is
+# other than false, on a tree that differs from it in workflow files alone:
+# the backlog, specs, plans and their inputs, but none of the config's
+# `rules`. The verify then goes on as after a green `check`. --force runs it
+# whatever the record says, as after a change of the environment, which the
+# tree does not show. A skip writes no record. A `check` that ran on a tree it
+# could have skipped, and was red or left a file changed, deletes it: the same
+# content gave two outcomes.
 #
 # On a task's branch with recorded suites, the recorded test files run too,
 # after a green check, and must all pass: a chunk's tests that `check` leaves
@@ -81,13 +84,44 @@ output="$state/verify-output.txt"
 branch="$(current_branch)"
 tree="$(work_tree_hash)"
 
-# Whether check was green on this very tree, with the command in force.
+# only_workflow_files <from> <to>: succeeds when every path that differs
+# between the two trees is a workflow file and none is of the rules. A tree
+# git cannot compare, as one gc pruned, is not "no difference".
+only_workflow_files() {
+  local paths="$state/changed-since-check" backlog entry file
+  local -a rules=()
+  git diff --name-only -z --no-renames --ignore-submodules=none "$1" "$2" -- >"$paths" 2>/dev/null || return 1
+  backlog="$(cfg backlog)"
+  mapfile -t rules < <(rules_entries)
+  while IFS= read -r -d '' file; do
+    case "$file" in
+      "$backlog" | .workflow/specs/* | .workflow/plans/* | .workflow/inputs/*) ;;
+      *) return 1 ;;
+    esac
+    for entry in ${rules[@]+"${rules[@]}"}; do
+      while [[ "$entry" == ./* ]]; do entry="${entry#./}"; done
+      entry="${entry%/}"
+      [[ "$file" != "$entry" && "$file" != "$entry"/* ]] || return 1
+    done
+  done <"$paths"
+  return 0
+}
+
+# Why check may be skipped, empty when it may not: it was green, with the
+# command in force, on this very tree or on one that differs in workflow
+# files alone.
 record="$state/last-check"
-skippable=0
+skip=""
 if [[ -n "$command" && -f "$record" ]]; then
   green_tree="" green_command=""
   { read -r green_tree && IFS= read -r green_command; } <"$record" || true
-  [[ "$green_tree" != "$tree" || "$green_command" != "$command" ]] || skippable=1
+  if [[ "$green_command" == "$command" ]]; then
+    if [[ "$green_tree" == "$tree" ]]; then
+      skip="nothing changed since its last green run"
+    elif [[ "$(cfg check_workflow_files)" == false ]] && only_workflow_files "$green_tree" "$tree"; then
+      skip="only workflow files changed since its last green run, see check_workflow_files"
+    fi
+  fi
 fi
 
 task=0
@@ -152,8 +186,8 @@ checked=""
 : >"$output"
 set +e
 if [[ -n "$command" ]]; then
-  if ((skippable && !force)); then
-    ran+=("check skipped: nothing changed since its last green run")
+  if [[ -n "$skip" ]] && ((!force)); then
+    ran+=("check skipped: $skip")
   else
     ran+=(check)
     run_project "$command" >>"$output" 2>&1
@@ -241,7 +275,7 @@ after="$(work_tree_hash)"
 if [[ -n "$checked" ]]; then
   if ((checked == 0)) && [[ -z "$changed" ]]; then
     printf '%s\n%s\n' "$tree" "$command" >"$record"
-  elif ((skippable)); then
+  elif [[ -n "$skip" ]]; then
     rm -f "$record"
   fi
 fi

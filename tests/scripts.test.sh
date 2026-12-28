@@ -683,6 +683,297 @@ test_verify_usage_names_force() {
   expect_fail "--force" bash "$SCRIPTS/verify.sh" --bogus
 }
 
+# The skip of check on a tree that differs from the last green one only in
+# workflow files.
+WORKFLOW_ONLY="check skipped: only workflow files changed since its last green run, see check_workflow_files"
+
+# expect_skip, expect_run <runs of check> <when>: a green verify that skipped
+# check for the workflow files, or ran it, and how often check ran so far.
+expect_skip() {
+  verify_green
+  expect_runs check "$1" "$2"
+  [[ "$out" == *"($WORKFLOW_ONLY)"* ]] || fail "$2: $out"
+}
+
+expect_run() {
+  verify_green
+  expect_runs check "$1" "$2"
+  [[ "$out" != *"skipped"* ]] || fail "$2: $out"
+}
+
+# add_line <file>...: a line at the end of each file, made with its folder.
+add_line() {
+  local file
+  for file in "$@"; do
+    mkdir -p "$(dirname "$file")"
+    echo "- a line" >>"$file"
+  done
+}
+
+test_verify_skips_check_when_only_workflow_files_changed() {
+  counted_check
+  add_line .workflow/backlog.md .workflow/specs/old.md
+  git add -A && git commit -qm "docs(repo): a backlog and a spec"
+  open_task
+  verify_green
+  expect_runs check 1 "first verify"
+  local file record green
+  record="$(git rev-parse --git-path overload)/last-check"
+  green="$(cat "$record")"
+  local -a files=(.workflow/backlog.md .workflow/specs/s.md ".workflow/specs/la città.md" .workflow/plans/p.md .workflow/inputs/x/brief.md)
+  for file in "${files[@]}"; do
+    add_line "$file"
+    expect_skip 1 "$file alone"
+    if [[ "$file" == .workflow/backlog.md ]]; then git checkout -q -- "$file"; else rm "$file"; fi
+  done
+  add_line "${files[@]}"
+  expect_skip 1 "all together"
+  expect_eq "$(cat "$record")" "$green" "last-check after a skip"
+  [[ "$out" =~ verify:\ green\ in\ [0-9]+s\ \("$WORKFLOW_ONLY"\)\;\ tree\ [0-9a-f]+\ recorded\ \(full\ output: ]] || fail "$out"
+  [[ "$(bash "$SCRIPTS/commit.sh" "$(message 'docs(repo): workflow files')")" == "committed "* ]] || fail "no commit"
+  expect_eq "$(git status --porcelain)" "" "a clean tree after the commit"
+  git cat-file -e HEAD:.workflow/inputs/x/brief.md || fail "the input is not committed"
+  rm .workflow/specs/old.md
+  expect_skip 1 "a committed spec deleted"
+}
+
+test_verify_checks_changed_workflow_files_after_another_command_s_green() {
+  counted_check
+  open_task
+  OVERLOAD_CHECK=true verify_green
+  expect_runs check 0 "another command"
+  add_line .workflow/specs/s.md
+  expect_run 1 "a spec, after another command's green"
+}
+
+test_verify_takes_the_backlog_s_path_from_the_config() {
+  counted_check
+  set_config backlog docs/todo.md
+  add_line docs/todo.md .workflow/backlog.md
+  git add -A && git commit -qm "docs(repo): a backlog elsewhere"
+  open_task
+  verify_green
+  add_line docs/todo.md
+  expect_skip 1 "the config's backlog"
+  add_line .workflow/backlog.md
+  expect_run 2 "the default path, no backlog here"
+}
+
+test_verify_runs_check_when_any_other_file_changed() {
+  counted_check
+  set_config rules 'CLAUDE.md, docs/adr/'
+  add_line CLAUDE.md docs/adr/0001-a.md .workflow/backlog.md
+  printf 'one\ntwo\nthree\nfour\n' >source.txt
+  git add -A && git commit -qm "chore(repo): rules and a source"
+  open_task
+  verify_green
+  # each run renews the record, so each change below is alone against it
+  add_line README.md
+  expect_run 2 "README.md"
+  add_line README.md .workflow/specs/s.md
+  expect_run 3 "a spec and README.md"
+  set_config telemetry false
+  expect_run 4 ".workflow/config"
+  add_line CLAUDE.md
+  expect_run 5 "CLAUDE.md"
+  add_line docs/adr/0002-b.md
+  expect_run 6 "docs/adr/"
+  local n=6 file
+  for file in .workflow/notes.md .workflow/specs.md .workflow/backlog.md.bak docs/.workflow/specs/s.md; do
+    add_line "$file"
+    n=$((n + 1))
+    expect_run "$n" "$file"
+  done
+  mv source.txt .workflow/specs/source.txt
+  expect_run $((n + 1)) "a source moved into .workflow/specs/"
+}
+
+test_verify_runs_check_when_a_rules_file_among_the_workflow_files_changed() {
+  counted_check
+  set_config rules 'CLAUDE.md, .workflow/specs/, .workflow/inputs/x/style.md'
+  git commit -qam "chore(repo): rules among the workflow files"
+  open_task
+  verify_green
+  add_line .workflow/specs/s.md
+  expect_run 2 "a file under a folder of the rules"
+  add_line .workflow/inputs/x/style.md
+  expect_run 3 "a file of the rules"
+  add_line .workflow/inputs/x/brief.md
+  expect_skip 3 "an input the rules do not name"
+}
+
+test_verify_runs_check_when_a_rules_file_written_with_a_leading_dot_changed() {
+  counted_check
+  set_config rules 'CLAUDE.md, ./.workflow/specs/, ./.workflow/inputs/x/style.md'
+  git commit -qam "chore(repo): rules written with ./"
+  open_task
+  verify_green
+  add_line .workflow/specs/s.md
+  expect_run 2 "a file under a folder of the rules"
+  add_line .workflow/inputs/x/style.md
+  expect_run 3 "a file of the rules"
+  add_line .workflow/inputs/x/brief.md
+  expect_skip 3 "an input the rules do not name"
+}
+
+test_verify_runs_check_on_workflow_files_when_the_config_says_so() {
+  counted_check
+  set_config check_workflow_files true
+  git commit -qam "chore(repo): check reads the workflow files"
+  verify_green
+  add_line .workflow/specs/s.md
+  expect_run 2 "a spec"
+  verify_green
+  expect_runs check 2 "same tree"
+  [[ "$out" == *"($UNCHANGED)"* ]] || fail "$out"
+}
+
+test_verify_takes_any_check_workflow_files_of_the_environment_but_false_as_true() {
+  counted_check
+  open_task
+  verify_green
+  add_line .workflow/specs/s.md
+  OVERLOAD_CHECK_WORKFLOW_FILES=yes expect_run 2 "yes"
+  add_line .workflow/specs/s.md
+  OVERLOAD_CHECK_WORKFLOW_FILES='' expect_run 3 "empty"
+  add_line .workflow/specs/s.md
+  OVERLOAD_CHECK_WORKFLOW_FILES=false expect_skip 3 "false"
+}
+
+test_config_takes_check_workflow_files_true_or_false() {
+  set_config check_workflow_files maybe
+  expect_fail "'check_workflow_files' is true or false, not 'maybe'." bash "$SCRIPTS/verify.sh"
+  set_config check_workflow_files ''
+  expect_fail "'check_workflow_files' is true or false, not ''." bash "$SCRIPTS/verify.sh"
+  set_config check_workflow_files false
+  verify_green
+}
+
+# counted_suite: fake_runner, with a line outside the tree at each run.
+counted_suite() {
+  fake_runner
+  set_config run_tests "echo run >>$WORK/suite.runs; python3 runner.py {files}"
+  git commit -qam "chore(repo): a runner that counts its runs"
+}
+
+test_verify_runs_the_recorded_suite_after_a_skipped_check() {
+  counted_check
+  counted_suite
+  open_l_task
+  mkdir __tests__
+  echo "case a pass" >__tests__/a.test.ts
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  verify_green
+  expect_runs suite 1 "first verify"
+  verify_green
+  expect_runs check 1 "same tree"
+  expect_runs suite 2 "same tree"
+  [[ "$out" == *"($UNCHANGED, the recorded tests)"* ]] || fail "$out"
+  OVERLOAD_RUN_TESTS='python3 runner.py {files}; exit 3' verify_red
+  [[ "$out" == *"run_tests exited 3"* ]] || fail "$out"
+  expect_runs check 1 "a red suite"
+  verify_green
+  expect_runs check 1 "after a red suite"
+}
+
+test_a_chunk_s_tick_skips_check_and_runs_the_suite() {
+  counted_check
+  counted_suite
+  open_build_task "- [ ] 1. Greet (test-first): a.ts; cases: 1" "- [ ] 2. Wire (no test-first): b.ts"
+  mkdir __tests__
+  echo "case a pass" >__tests__/a.test.ts
+  echo "code" >a.ts
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-1/implement
+  verify_green
+  expect_runs check 1 "the chunk's verify"
+  expect_runs suite 1 "the chunk's verify"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-1/commit
+  tick 1
+  verify_green
+  expect_runs check 1 "the tick"
+  expect_runs suite 2 "the tick"
+  [[ "$out" == *"($WORKFLOW_ONLY, the recorded tests)"* ]] || fail "$out"
+  out="$(bash "$SCRIPTS/commit.sh" "$(message 'feat(greet): greet')")"
+  [[ "$out" == *"phase: l/chunk-2/implement"* ]] || fail "$out"
+}
+
+test_the_last_green_check_outlives_the_merge() {
+  counted_check
+  open_task
+  verified_commit "more"
+  verify_green --integrate
+  bash "$SCRIPTS/integrate.sh" >/dev/null
+  open_l_task
+  add_line .workflow/specs/s.md
+  expect_skip 1 "a spec on the next task"
+}
+
+test_the_last_green_check_outlives_a_restart() {
+  counted_check
+  open_task
+  verify_green
+  add_line README.md
+  bash "$SCRIPTS/restart.sh" "it is L" >/dev/null
+  add_line .workflow/specs/s.md
+  expect_skip 1 "a spec after the restart"
+}
+
+# lose_the_green_tree: the last green run's tree becomes one git has no
+# object of, as after git gc.
+lose_the_green_tree() {
+  local record
+  record="$(git rev-parse --git-path overload)/last-check"
+  grep -qE '[0-9a-f]{40}' "$record" || fail "no tree in last-check: $(cat "$record")"
+  sed -E 's/[0-9a-f]{40}/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef/' "$record" >"$WORK/last-check"
+  mv "$WORK/last-check" "$record"
+}
+
+test_verify_runs_check_when_git_lost_the_last_green_tree() {
+  counted_check
+  open_task
+  verify_green
+  local n=1 file
+  for file in README.md .workflow/specs/s.md; do
+    lose_the_green_tree
+    add_line "$file"
+    n=$((n + 1))
+    expect_run "$n" "the tree lost, $file changed"
+    [[ "$out" != *"fatal:"* && "$out" != *"error:"* && "$out" != *"deadbeef"* ]] || fail "git's error printed: $out"
+  done
+  add_line .workflow/specs/s.md
+  expect_skip "$n" "the record renewed"
+}
+
+test_verify_checks_again_after_a_forced_check_red_on_changed_workflow_files() {
+  counted_check
+  open_task
+  verify_green
+  add_line .workflow/specs/s.md
+  expect_skip 1 "a spec"
+  touch red.ignored
+  verify_red --force
+  expect_runs check 2 "--force"
+  verify_red
+  expect_runs check 3 "after the forced red"
+}
+
+test_verify_checks_again_after_a_forced_check_that_changed_a_workflow_file() {
+  counted_check
+  echo 'if [[ -f fixspec.ignored ]]; then echo fixed >>.workflow/specs/s.md; fi' >>check.sh
+  git commit -qam "chore(repo): a check that writes a spec"
+  open_task
+  verify_green
+  add_line .workflow/specs/s.md
+  expect_skip 1 "a spec"
+  touch fixspec.ignored
+  verify_red --force
+  expect_runs check 2 "--force"
+  [[ "$out" == *"changed files git does not ignore"*".workflow/specs/s.md"* ]] || fail "$out"
+  verify_red
+  expect_runs check 3 "after the forced check that wrote"
+}
+
 test_integrate_needs_check_integrate_green_since_main_last_moved() {
   slow_check
   open_task
