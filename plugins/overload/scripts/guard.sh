@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse hook on Bash, Read and Grep: inside a Workflow Overload task, refuses a `git commit`
 # or `git merge` typed directly, since commits go through commit.sh, on the
-# tree verify checked, and merges through integrate.sh. Silent without a
+# tree verify checked, and merges through integrate.sh; one a command only
+# mentions, in a quoted word or a heredoc, passes (typed_commit.py). Silent without a
 # journal, and cheap: Python only runs when one exists. With the telemetry
 # on, it records a denial, and the session's effort level when it changes,
 # in the session the hook's input names: the only hook of the plugin whose
@@ -18,26 +19,29 @@ tool_re='"tool_name"[[:space:]]*:[[:space:]]*"(Read|Grep)"'
 if [[ "$input" =~ $tool_re ]]; then
   [[ "$input" == *overload:step-test-author* ]] || exit 0
 fi
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export GUARD_SCRIPTS="$scripts"
 if [[ "$input" == *overload:step-test-author* ]]; then
   root="${CLAUDE_PROJECT_DIR:-$PWD}"
-  scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   # shellcheck source=lib.sh
   source "$scripts/lib.sh"
   cd "$root" || exit 0
-  GUARD_SCRIPTS="$scripts"
   GUARD_ROOT="$root"
   GUARD_PHASE="$(journal_get phase)"
   GUARD_SPEC="$(journal_get spec)"
   GUARD_TESTS_GLOB="$(cfg tests_glob)"
   GUARD_INTEGRATE_GLOB="$(cfg integrate_tests_glob)"
   GUARD_RULES="$(cfg rules)"
-  export GUARD_SCRIPTS GUARD_ROOT GUARD_PHASE GUARD_SPEC GUARD_TESTS_GLOB GUARD_INTEGRATE_GLOB GUARD_RULES
+  export GUARD_ROOT GUARD_PHASE GUARD_SPEC GUARD_TESTS_GLOB GUARD_INTEGRATE_GLOB GUARD_RULES
 fi
-out="$(GUARD_INPUT="$input" python3 - <<'PY'
+# The input goes on a descriptor of its own: an environment variable holds at
+# most 128 KB on Linux, and Python's stdin is its program.
+out="$(python3 - 3<<<"$input" <<'PY'
 import json, os, re, subprocess, sys
 try:
-    data = json.loads(os.environ.get("GUARD_INPUT") or "{}")
-except json.JSONDecodeError:
+    with open(3, encoding="utf-8", errors="replace") as handle:
+        data = json.loads(handle.read())
+except (OSError, ValueError):
     sys.exit(0)
 if not isinstance(data, dict):
     sys.exit(0)
@@ -253,6 +257,18 @@ def refused_read():
     return None
 
 
+def typed_commit():
+    """Whether the command runs a commit or a merge; False on a text it cannot read."""
+    if not re.search("commit|merge", command):
+        return False
+    sys.path.insert(0, os.environ["GUARD_SCRIPTS"])
+    try:
+        from typed_commit import runs_commit_or_merge
+        return runs_commit_or_merge(command)
+    except Exception:
+        return False
+
+
 hit = None
 if data.get("agent_type") == "overload:step-test-author" and os.environ.get("GUARD_ROOT"):
     try:
@@ -276,7 +292,7 @@ if hit and hit[0]:
     sys.exit(0)
 if data.get("tool_name") in ("Read", "Grep"):
     sys.exit(0)
-if re.search(r"\bgit\s+(-C\s+\S+\s+)?(commit|merge)(?![-\w])", command):
+if typed_commit():
     deny = json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
