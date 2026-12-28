@@ -47,7 +47,7 @@ subject="$(grep -v -m 1 -e '^#' -e '^[[:space:]]*$' "$message" || true)"
 
 # A sync's merge is committed even when it changes no file: main must be in
 # the branch's history.
-if [[ -z "$(git status --porcelain)" && ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then
+if [[ -z "$(uncommitted -- .)" && ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then
   die "nothing to commit."
 fi
 is_verified || die "the working tree is not the one the last green verify recorded: run verify.sh first."
@@ -72,7 +72,7 @@ phase="$(journal_get phase)"
 next="" stays=""
 case "$phase" in
   s/implement)
-    if [[ -n "$(git diff --cached --name-only --no-renames HEAD -- . ":(exclude)$CONFIG_FILE" ":(exclude)$JOURNAL_FILE")" ]]; then
+    if [[ -n "$(git diff --cached --name-only --no-renames --ignore-submodules=none HEAD -- . ":(exclude)$CONFIG_FILE" ":(exclude)$JOURNAL_FILE")" ]]; then
       next=close/check
     else
       stays="the commit changes only the config."
@@ -90,7 +90,7 @@ case "$phase" in
     plan="$(journal_get plan)"
     if [[ -z "$(git diff --cached --name-only HEAD -- "$plan")" ]]; then
       : # a fix, which leaves the steps to run
-    elif [[ -n "$(git diff --cached --name-only --no-renames HEAD -- . ":(exclude)$plan" ":(exclude)$JOURNAL_FILE")" ]]; then
+    elif [[ -n "$(git diff --cached --name-only --no-renames --ignore-submodules=none HEAD -- . ":(exclude)$plan" ":(exclude)$JOURNAL_FILE")" ]]; then
       stays="the outcome of the acceptance is committed on its own, after its fixes."
     elif ! steps="$(python3 "$OVERLOAD_SCRIPTS/spec.py" steps "$plan" 2>&1)"; then
       stays="${steps//$'\n'/; }"

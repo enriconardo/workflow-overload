@@ -218,6 +218,15 @@ commit_tree_hash() {
   rm -f "$index"
 }
 
+# uncommitted [<git status argument>...]: the uncommitted changes, as git
+# status --porcelain lists them. --ignore-submodules=dirty, whatever git's
+# config or .gitmodules ignores: a submodule that moved counts, as in
+# work_tree_hash; changes inside one do not, since no commit of the project
+# can hold them.
+uncommitted() {
+  git status --porcelain --ignore-submodules=dirty "$@"
+}
+
 # The tree that may be committed, as `<tree> <branch> <time>`: the last green
 # verify's, whether its `check` ran, was skipped or is empty.
 verified_file() {
@@ -624,6 +633,23 @@ item_records() {
     git show-ref --verify --quiet "refs/heads/$branch" || continue
     printf '%s\t%s\n' "$branch" "$(cat "$file")"
   done < <(find "$dir" -type f | sort)
+}
+
+# clear_branch_records <branch>: removes what the scripts keep of a branch
+# outside its tree: the suite's records, the stubs' state, the kept files,
+# the green lists, the item it works. Fails when there was nothing.
+clear_branch_records() {
+  local ref path found=1
+  while IFS= read -r ref; do
+    git update-ref -d "$ref"
+    found=0
+  done < <(git for-each-ref --format='%(refname)' "refs/overload/suite/$1" "refs/overload/base/$1")
+  for path in "$(state_dir)/kept/$1" "$(green_lists "$1")" "$(item_records_dir)/$1"; do
+    [[ -e "$path" ]] || continue
+    rm -rf -- "$path"
+    found=0
+  done
+  return "$found"
 }
 
 # work_name <n|acceptance>: a record's work, for a message.

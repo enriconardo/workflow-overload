@@ -46,6 +46,8 @@ set -euo pipefail
 # later session finds them. <slug> is the name of the spec that will use
 # them, or the task's. The explorer's map, when it ran, is kept for the
 # sessions to come, as `journal.sh keep map` does.
+# What a branch of the same name, deleted without integrate.sh, left in git's
+# refs and in the state folder is cleared, and said in one line.
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -117,7 +119,7 @@ current="$(current_branch)"
 git rev-parse -q --verify HEAD >/dev/null || die "'$main' has no commit yet: /overload:setup makes the first one."
 # A clean main, but for the first config that /overload:setup wrote and has
 # not committed yet: its first task is the one that commits it.
-dirty="$(git status --porcelain --untracked-files=all)"
+dirty="$(uncommitted --untracked-files=all)"
 if ! git cat-file -e "HEAD:$CONFIG_FILE" 2>/dev/null; then
   dirty="$(printf '%s\n' "$dirty" | grep -v -x -e "?? $CONFIG_FILE" -e "?? .workflow/backlog.md" || true)"
 fi
@@ -227,7 +229,7 @@ elif [[ "$command" == build ]]; then
   mapfile -t -O "${#watched[@]}" watched < <(rules_entries)
   watched+=("$CONFIG_FILE")
   [[ -z "$plan" ]] || watched+=("$plan")
-  mapfile -t changed < <(git diff --name-only --no-renames "$approved" HEAD -- "${watched[@]}")
+  mapfile -t changed < <(git diff --name-only --no-renames --ignore-submodules=none "$approved" HEAD -- "${watched[@]}")
   if ((${#changed[@]})); then
     phase=l/expiry
     shown="$(printf '%s, ' "${changed[@]:0:10}")"
@@ -243,6 +245,10 @@ elif [[ "$command" == build ]]; then
 fi
 
 git switch --quiet -c "$branch"
+# A branch deleted without integrate.sh leaves its records: they are not this
+# task's.
+cleared=""
+if clear_branch_records "$branch"; then cleared=1; fi
 
 copied=()
 for file in ${inputs[@]+"${inputs[@]}"}; do
@@ -307,6 +313,7 @@ fi
 telemetry_event task_open tier="$tier" phase="$phase" command="$command" ${task_open_extra[@]+"${task_open_extra[@]}"}
 
 echo "On '$branch', tier $tier; the journal is $JOURNAL_FILE."
+[[ -z "$cleared" ]] || echo "Cleared what a deleted branch of this name left: its recorded suites, kept files and item."
 if [[ -n "$item" ]]; then
   if [[ -n "${title:-}" ]]; then
     IFS=$'\t' read -r _ estimated name <<<"$title"
