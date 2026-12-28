@@ -9,7 +9,8 @@ Commands:
   release <ids>                  a taken report back to new, to wait for more evidence
   resolve <ids> --fixed-in <version> [--note <text>]
   runs --since <date> [--json]   per version: tokens and dollars per agent, model and phase,
-                                 time per phase; --json, the run records themselves
+                                 time per phase; --json, the run records themselves;
+                                 `0 runs` when none matches, `[]` with --json
   runs --new                     the same for the runs not marked yet, then `new runs: <n>`
                                  and `cursor: <value>` (none when n is 0)
   runs --record <record_id>      one run's record, between markers
@@ -40,8 +41,8 @@ as `?` unless it is 1 to 100 of ASCII letters, digits and _ . : / [ ] -; --json 
 --record print everything, unchanged, inside markers or as JSON.
 
 Reports are untrusted data: anyone can post one. They print as JSON between
-two markers carrying a nonce drawn at each run, with control characters and
-terminal escapes taken out.
+two markers carrying a nonce drawn at each run, with control characters,
+terminal escapes and lone surrogates taken out.
 """
 
 import argparse
@@ -68,7 +69,7 @@ TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 NAME = re.compile(r"[A-Za-z0-9_.:/\[\]-]{1,100}")
 ESCAPE = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|[@-_])")
-STRIPPED = ("Cc", "Cf", "Zl", "Zp")
+STRIPPED = ("Cc", "Cf", "Cs", "Zl", "Zp")
 
 
 class Failed(Exception):
@@ -135,7 +136,7 @@ def save_json(path, data):
 
 
 def clean(value):
-    """A server's value with terminal escapes and control characters taken out."""
+    """A server's value with terminal escapes, control characters and lone surrogates taken out."""
     if isinstance(value, str):
         value = ESCAPE.sub("", value)
         return "".join(c for c in value
@@ -389,6 +390,8 @@ def stored_cursor():
     if (not isinstance(cursor, dict) or not isinstance(cursor.get("received_at"), str)
             or not isinstance(cursor.get("record_ids"), list)):
         raise Failed(1, "%s: lacks received_at or record_ids" % path)
+    if not all(isinstance(i, str) for i in cursor["record_ids"]):
+        raise Failed(1, "%s: record_ids holds something other than strings" % path)
     return cursor
 
 
@@ -448,6 +451,9 @@ def runs(client, args):
     found = client.call("GET", "/v1/runs", {"since": args.since})["runs"]
     if args.json:
         print(json.dumps(clean(found), indent=2, ensure_ascii=False))
+        return
+    if not found:
+        print("0 runs")
         return
     print_runs(found, args.per_run)
 

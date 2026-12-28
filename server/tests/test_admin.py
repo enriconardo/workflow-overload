@@ -192,6 +192,15 @@ class Reports(AdminTest):
         self.assertEqual(report["record"]["what"], "a red line and more")
         self.assertNotIn("\x1b", first)
 
+    def test_a_lone_surrogate_is_stripped(self):
+        self.add(records.defect(what="a lone \ud800surrogate"))
+        for command in ("reports", "claim"):
+            with self.subTest(command=command):
+                out, _ = self.ok(command)
+                out.encode("utf-8")
+                (_, report), = self.fenced(out).values()
+                self.assertEqual(report["record"]["what"], "a lone surrogate")
+
     def test_filters(self):
         self.add(records.defect())
         no_agent = records.defect(phase="task/spec", plugin_file="skills/task/phases/spec.md")
@@ -340,6 +349,13 @@ class Runs(AdminTest):
         (line,) = [line for line in out.splitlines() if line.startswith("code-reviewer ")]
         self.assertIn("$?", line)
         self.assertIn("total $6.29 (without unpriced models)", out)
+
+    def test_no_run_prints_0_runs(self):
+        self.add(records.run())
+        out, _ = self.ok("runs", "--since", "2026-12-11")
+        self.assertEqual(out, "0 runs\n")
+        out, _ = self.ok("runs", "--since", "2026-12-11", "--json")
+        self.assertEqual(json.loads(out), [])
 
     def test_json(self):
         record = self.add(records.run())
@@ -540,6 +556,18 @@ class RunsCursor(AdminTest):
                 self.assertIn("runs-cursor.json", err)
                 self.assertNotIn("new runs:", out)
 
+    def test_a_cursor_file_with_an_id_that_is_not_a_string_fails_naming_it(self):
+        self.add_at(T1)
+        for bad in ({}, [], 1, None):
+            with self.subTest(bad=bad):
+                os.makedirs(self.state_dir(), exist_ok=True)
+                with open(self.path("runs-cursor.json"), "w") as f:
+                    json.dump({"received_at": T1, "record_ids": ["a", bad]}, f)
+                code, out, err = self.run_admin("runs", "--new")
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("runs-cursor.json", err)
+                self.assertNotIn("new runs:", out)
+
     def test_cursor_files_go_in_the_servers_folder_mode_700(self):
         self.add_at(T1)
         _, cursor = self.new()
@@ -662,10 +690,10 @@ class RunsPerRun(AdminTest):
                for v in ("0.7.2", "0.7.0", "0.7.1")]
         self.assertEqual([line[0] for line in self.per_run("--since", "2026-12-01")], ids)
 
-    def test_no_run_prints_nothing(self):
+    def test_no_run_prints_0_runs(self):
         self.add(records.run())
         out, _ = self.ok("runs", "--per-run", "--since", "2026-12-11")
-        self.assertEqual(out, "")
+        self.assertEqual(out, "0 runs\n")
 
     def test_with_new_the_lines_then_the_cursor(self):
         first, last = records.run(), records.run(plugin_version="0.7.1")
