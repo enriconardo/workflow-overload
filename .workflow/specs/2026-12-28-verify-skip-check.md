@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: docs/scripts/verify-skip-spec
 inputs: none
 depends_on: plugins/overload/scripts/verify.sh, plugins/overload/scripts/lib.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/integrate.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/status.sh, plugins/overload/agents/setup-explorer.md, plugins/overload/skills/setup/SKILL.md, plugins/overload/shared/close.md, README.md, tests/helpers.sh, tests/scripts.test.sh, tests/suite.test.sh, tests/plan.test.sh, .workflow/backlog.md
