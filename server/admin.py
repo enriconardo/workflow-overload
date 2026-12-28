@@ -451,6 +451,9 @@ def runs(client, args):
     if args.json:
         print(json.dumps(clean(found), indent=2, ensure_ascii=False))
         return
+    if not found:
+        print("0 runs")
+        return
     print_runs(found, args.per_run)
 
 

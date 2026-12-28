@@ -3,7 +3,7 @@
 branch: fix/server/admin-robustness
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 3f03bba
 started: 2026-12-28T09:23:49Z
 verify_red_streak: 0
