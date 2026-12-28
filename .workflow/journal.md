@@ -3,7 +3,7 @@
 branch: docs/scripts/verify-skip-spec
 tier: L
 command: task
-phase: close/check
+phase: close/write
 base: 52b80e8
 started: 2026-12-28T12:22:17Z
 verify_red_streak: 0
