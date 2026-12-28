@@ -133,7 +133,7 @@ source_tree() {
   done < <(tests_pathspecs)
   index="$(mktemp)"
   GIT_INDEX_FILE="$index" git read-tree HEAD
-  GIT_INDEX_FILE="$index" git add -A -- . ":(exclude).workflow" "${excludes[@]}"
+  GIT_INDEX_FILE="$index" stage_all . ":(exclude).workflow" "${excludes[@]}"
   tree="$(GIT_INDEX_FILE="$index" git write-tree)"
   rm -f "$index"
   printf '%s\n' "$tree"

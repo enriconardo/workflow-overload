@@ -67,7 +67,7 @@ record() {
   index="$(mktemp)"
   trap 'rm -f "$index"' EXIT
   GIT_INDEX_FILE="$index" git read-tree HEAD
-  GIT_INDEX_FILE="$index" git add -A -- "${changed[@]}"
+  GIT_INDEX_FILE="$index" stage_all "${changed[@]}"
   tree="$(GIT_INDEX_FILE="$index" git write-tree)"
   [[ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]] || die "no test file changed against HEAD ($(tests_globs)): nothing to record."
   # The highest number plus one: a record removed by hand never comes back
