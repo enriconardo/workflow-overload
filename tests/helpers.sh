@@ -11,7 +11,7 @@ setup_repo() {
   git config --global user.name Test
   git config --global init.defaultBranch main
   # Keep the variables of a cloud session out of the tests.
-  unset OVERLOAD_CHECK OVERLOAD_RUN_TESTS OVERLOAD_TELEMETRY CLAUDE_CODE_SESSION_ID
+  unset OVERLOAD_CHECK OVERLOAD_CHECK_WORKFLOW_FILES OVERLOAD_RUN_TESTS OVERLOAD_TELEMETRY CLAUDE_CODE_SESSION_ID
   REPO="$WORK/repo"
   mkdir -p "$REPO" && cd "$REPO" || exit 1
   git init -q

@@ -6,7 +6,18 @@ set -euo pipefail
 # changes no file: a run that changed one git does not ignore is red,
 # whatever its exit.
 #
-#   verify.sh [--integrate] [--lines <n>]
+#   verify.sh [--force] [--integrate] [--lines <n>]
+#
+# .git/overload/last-check holds the last run of `check` that was green and
+# changed no file: its tree, then its command. With that command, `check` is
+# skipped on that tree, and, unless the config's `check_workflow_files` is
+# other than false, on a tree that differs from it in workflow files alone:
+# the backlog, specs, plans and their inputs, but none of the config's
+# `rules`. The verify then goes on as after a green `check`. --force runs it
+# whatever the record says, as after a change of the environment, which the
+# tree does not show. A skip writes no record. A `check` that ran on a tree it
+# could have skipped, and was red or left a file changed, deletes it: the same
+# content gave two outcomes.
 #
 # On a task's branch with recorded suites, the recorded test files run too,
 # after a green check, and must all pass: a chunk's tests that `check` leaves
@@ -45,6 +56,7 @@ require_config
 
 lines=80
 integrate=0
+force=0
 while (($#)); do
   case "$1" in
     --lines)
@@ -56,7 +68,11 @@ while (($#)); do
       integrate=1
       shift
       ;;
-    *) die "usage: verify.sh [--integrate] [--lines <n>]" ;;
+    --force)
+      force=1
+      shift
+      ;;
+    *) die "usage: verify.sh [--force] [--integrate] [--lines <n>]" ;;
   esac
 done
 
@@ -67,6 +83,46 @@ state="$(state_dir)"
 output="$state/verify-output.txt"
 branch="$(current_branch)"
 tree="$(work_tree_hash)"
+
+# only_workflow_files <from> <to>: succeeds when every path that differs
+# between the two trees is a workflow file and none is of the rules. A tree
+# git cannot compare, as one gc pruned, is not "no difference".
+only_workflow_files() {
+  local paths="$state/changed-since-check" backlog entry file
+  local -a rules=()
+  git diff --name-only -z --no-renames --ignore-submodules=none "$1" "$2" -- >"$paths" 2>/dev/null || return 1
+  backlog="$(cfg backlog)"
+  mapfile -t rules < <(rules_entries)
+  while IFS= read -r -d '' file; do
+    case "$file" in
+      "$backlog" | .workflow/specs/* | .workflow/plans/* | .workflow/inputs/*) ;;
+      *) return 1 ;;
+    esac
+    for entry in ${rules[@]+"${rules[@]}"}; do
+      while [[ "$entry" == ./* ]]; do entry="${entry#./}"; done
+      entry="${entry%/}"
+      [[ "$file" != "$entry" && "$file" != "$entry"/* ]] || return 1
+    done
+  done <"$paths"
+  return 0
+}
+
+# Why check may be skipped, empty when it may not: it was green, with the
+# command in force, on this very tree or on one that differs in workflow
+# files alone.
+record="$state/last-check"
+skip=""
+if [[ -n "$command" && -f "$record" ]]; then
+  green_tree="" green_command=""
+  { read -r green_tree && IFS= read -r green_command; } <"$record" || true
+  if [[ "$green_command" == "$command" ]]; then
+    if [[ "$green_tree" == "$tree" ]]; then
+      skip="nothing changed since its last green run"
+    elif [[ "$(cfg check_workflow_files)" == false ]] && only_workflow_files "$green_tree" "$tree"; then
+      skip="only workflow files changed since its last green run, see check_workflow_files"
+    fi
+  fi
+fi
 
 task=0
 if [[ -f "$JOURNAL_FILE" && -n "$branch" && "$branch" != "$(cfg main)" ]]; then
@@ -125,13 +181,20 @@ green_phase() {
 started="$(date +%s)"
 status=0
 failed=""
+# check's own exit, empty when it did not run.
+checked=""
 : >"$output"
 set +e
 if [[ -n "$command" ]]; then
-  ran+=(check)
-  run_project "$command" >>"$output" 2>&1
-  status=$?
-  ((status == 0)) || failed=check
+  if [[ -n "$skip" ]] && ((!force)); then
+    ran+=("check skipped: $skip")
+  else
+    ran+=(check)
+    run_project "$command" >>"$output" 2>&1
+    status=$?
+    checked=$status
+    ((status == 0)) || failed=check
+  fi
 fi
 suite=()
 if ((status == 0 && task)); then
@@ -206,6 +269,16 @@ seconds=$(($(date +%s) - started))
 changed=""
 after="$(work_tree_hash)"
 [[ "$after" == "$tree" ]] || changed="$(git diff --name-only --no-renames "$tree" "$after")"
+
+# Before the verdict: the recorded tests or check_integrate red after a green
+# check leave its green standing.
+if [[ -n "$checked" ]]; then
+  if ((checked == 0)) && [[ -z "$changed" ]]; then
+    printf '%s\n%s\n' "$tree" "$command" >"$record"
+  elif [[ -n "$skip" ]]; then
+    rm -f "$record"
+  fi
+fi
 
 if ((status == 0)) && [[ -z "$changed" ]]; then
   printf '%s %s %s\n' "$tree" "${branch:-HEAD}" "$(now)" >"$(verified_file)"

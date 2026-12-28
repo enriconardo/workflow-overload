@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: docs/scripts/verify-skip-spec
 inputs: none
 depends_on: plugins/overload/scripts/verify.sh, plugins/overload/scripts/lib.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/integrate.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/status.sh, plugins/overload/agents/setup-explorer.md, plugins/overload/skills/setup/SKILL.md, plugins/overload/shared/close.md, README.md, tests/helpers.sh, tests/scripts.test.sh, tests/suite.test.sh, tests/plan.test.sh, .workflow/backlog.md
@@ -121,5 +121,5 @@ The existing test of the config's keys (`test_the_phases_and_agents_name_only_th
 
 ## Chunks
 
-- [ ] 1. Record the last green `check`, skip it on an unchanged tree, add `--force` (test-first): `plugins/overload/scripts/verify.sh`, `plugins/overload/scripts/lib.sh`, `plugins/overload/skills/setup/SKILL.md` (`verify.sh --force` and why), `plugins/overload/shared/close.md`, `README.md` (`--force` after a change of the environment, the `.git/overload/` row, *Merge* and *Close*), `tests/scripts.test.sh`; cases: 1, 6, 7, 8, 9, 10, 13, 14, 18, 19
-- [ ] 2. Skip `check` when only workflow files changed, behind `check_workflow_files` (test-first): `plugins/overload/scripts/verify.sh`, `plugins/overload/scripts/lib.sh`, `plugins/overload/agents/setup-explorer.md`, `plugins/overload/skills/setup/SKILL.md` (the key's line only when `true`), `README.md` (example, table, *`check`*), `tests/helpers.sh`, `tests/scripts.test.sh`, `.workflow/backlog.md`; cases: 2, 3, 4, 5, 11, 12, 15, 16, 17, 20
+- [x] 1. Record the last green `check`, skip it on an unchanged tree, add `--force` (test-first): `plugins/overload/scripts/verify.sh`, `plugins/overload/scripts/lib.sh`, `plugins/overload/skills/setup/SKILL.md` (`verify.sh --force` and why), `plugins/overload/shared/close.md`, `README.md` (`--force` after a change of the environment, the `.git/overload/` row, *Merge* and *Close*), `tests/scripts.test.sh`; cases: 1, 6, 7, 8, 9, 10, 13, 14, 18, 19
+- [x] 2. Skip `check` when only workflow files changed, behind `check_workflow_files` (test-first): `plugins/overload/scripts/verify.sh`, `plugins/overload/scripts/lib.sh`, `plugins/overload/agents/setup-explorer.md`, `plugins/overload/skills/setup/SKILL.md` (the key's line only when `true`), `README.md` (example, table, *`check`*), `tests/helpers.sh`, `tests/scripts.test.sh`, `.workflow/backlog.md`; cases: 2, 3, 4, 5, 11, 12, 15, 16, 17, 20
