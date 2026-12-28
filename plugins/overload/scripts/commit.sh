@@ -174,7 +174,7 @@ fi
 # changes the tree after the verify: the commit must be the verified tree.
 committed="$(commit_tree_hash HEAD)"
 if [[ "$committed" != "$verified_tree" ]]; then
-  changed="$(git diff --name-only --no-renames "$verified_tree" "$committed")"
+  changed="$(git diff --name-only --no-renames --ignore-submodules=none "$verified_tree" "$committed")"
   # A sync's merge undone stays a merge under way.
   other="$(git rev-parse -q --verify HEAD^2 || true)"
   git reset -q --soft HEAD^

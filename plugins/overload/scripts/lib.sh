@@ -469,6 +469,8 @@ rules_entries() {
 # final review: its reviewer judged the spec or plan and its decision
 # records, the human approved them, or the drop, at its checkpoint. The
 # journal is never part of the change.
+# --ignore-submodules=none, here and in acceptance_without_fixes: a
+# diff.ignoreSubmodules in git's config would hide a submodule that moved.
 docs_only() {
   local tree="$1" base backlog entry file
   local -a rules=()
@@ -487,7 +489,7 @@ docs_only() {
       [[ "$file" == "$entry" || "$file" == "$entry"/* ]] && continue 2
     done
     return 1
-  done < <(git diff --name-only --no-renames "$base" "$tree")
+  done < <(git diff --name-only --no-renames --ignore-submodules=none "$base" "$tree")
   return 0
 }
 
@@ -507,7 +509,7 @@ acceptance_without_fixes() {
   [[ -n "$base" ]] || return 1
   while IFS= read -r file; do
     [[ "$file" == "$JOURNAL_FILE" || "$file" == "$plan" ]] || return 1
-  done < <(git diff --name-only --no-renames "$base" "$1")
+  done < <(git diff --name-only --no-renames --ignore-submodules=none "$base" "$1")
   return 0
 }
 

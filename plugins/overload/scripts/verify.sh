@@ -276,7 +276,7 @@ seconds=$(($(monotonic) - started))
 # check looked at is no longer the one in place.
 changed=""
 after="$(work_tree_hash)"
-[[ "$after" == "$tree" ]] || changed="$(git diff --name-only --no-renames "$tree" "$after")"
+[[ "$after" == "$tree" ]] || changed="$(git diff --name-only --no-renames --ignore-submodules=none "$tree" "$after")"
 
 # Before the verdict: the recorded tests or check_integrate red after a green
 # check leave its green standing.

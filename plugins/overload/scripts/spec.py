@@ -110,6 +110,11 @@ class SpecError(Exception):
         self.where = where
 
 
+def is_number(text):
+    """True for ASCII digits alone: isdigit() takes others, some of which int() refuses."""
+    return text.isascii() and text.isdigit()
+
+
 def section(text, title):
     """The lines under a `## <title>` heading, up to the next `## `."""
     lines, inside = [], False
@@ -220,7 +225,7 @@ def link(text):
     plan = os.path.normpath(plan)
     if not PLAN_PATH.match(plan):
         raise SpecError("plan: %s is not .workflow/plans/<name>.md" % plan)
-    if not item.isdigit() or int(item) < 1:
+    if not is_number(item) or int(item) < 1:
         raise SpecError("item: %s is not an item's number" % item)
     return plan, int(item)
 
@@ -272,7 +277,7 @@ def item_fields(number, rest, problems):
             if value in ("—", "-", "none"):
                 continue
             for one in value.split(","):
-                if one.strip().isdigit():
+                if is_number(one.strip()):
                     depends.append(int(one))
                 else:
                     problems.append("%s depends on %r: an item's number, or —" % (where, one.strip()))
@@ -579,7 +584,7 @@ def with_states(command, found, args):
     """The lines of items, next or opens, on the plan found at args[0]."""
     path, number = args[0], None
     if command == "opens":
-        if not args[1].isdigit():
+        if not is_number(args[1]):
             raise SpecError("%s is not an item's number" % args[1])
         number, args = int(args[1]), args[:1] + args[2:]
     started, paths = started_and_specs(args[1:])
@@ -616,7 +621,7 @@ def run(command, args):
         named = link(text)
         return ["%s\t%d" % named] if named else []
     if command == "sources":
-        if not (args[1].isascii() and args[1].isdigit()):
+        if not is_number(args[1]):
             raise SpecError("%s is not a chunk number" % args[1], where=args[0])
         found = sources(text, int(args[1]))
         if not found:
@@ -662,7 +667,7 @@ def started_and_specs(args):
     started, paths = [], []
     while args:
         if args[0] == "--started":
-            if len(args) < 2 or not args[1].isdigit():
+            if len(args) < 2 or not is_number(args[1]):
                 raise ValueError("--started takes an item's number")
             started.append(int(args[1]))
             args = args[2:]

@@ -793,6 +793,17 @@ test_an_acceptance_without_fixes_runs_check_integrate_and_no_final_review() {
   [[ "$(bash "$SCRIPTS/status.sh")" == *"- open plan: none"* ]] || fail "$(bash "$SCRIPTS/status.sh")"
 }
 
+test_an_acceptance_that_moves_a_submodule_has_fixes_whatever_git_s_config_ignores() {
+  hidden_submodule
+  slow_check
+  plan_built_on_main
+  open_acceptance >/dev/null
+  step_outcome passed
+  git -C module commit -q --allow-empty -m "two"
+  out="$(bash "$SCRIPTS/verify.sh" --integrate)"
+  [[ "$out" == *"check_integrate"* && "$out" != *"no fixes"* ]] || fail "$out"
+}
+
 test_an_acceptance_with_fixes_goes_to_the_final_review() {
   plan_built_on_main
   open_acceptance >/dev/null

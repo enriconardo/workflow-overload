@@ -360,6 +360,22 @@ test_commit_undoes_a_commit_whose_tree_a_pre_commit_hook_changed() {
   expect_eq "$(git show HEAD:README.md | tail -n 1)" "formatted"
 }
 
+test_commit_names_the_submodule_a_hook_moved_whatever_git_s_config_ignores() {
+  hidden_submodule
+  mkdir -p "$WORK/hooks"
+  # shellcheck disable=SC2016 # the hook's own code, expanded when it runs
+  printf '#!/usr/bin/env bash\ngit update-index --cacheinfo "160000,$(git rev-parse HEAD),module"\n' >"$WORK/hooks/pre-commit"
+  chmod +x "$WORK/hooks/pre-commit"
+  git config core.hooksPath "$WORK/hooks"
+  open_task
+  echo "More." >>README.md
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  if out="$(bash "$SCRIPTS/commit.sh" "$(message 'docs(readme): say more')" 2>&1)"; then
+    fail "committed a tree verify did not check: $out"
+  fi
+  [[ "$out" == *"The files it changed:"$'\n'"module"* ]] || fail "$out"
+}
+
 test_commit_reports_a_refusal_of_the_commit_msg_hook() {
   open_task
   refusing_hook commit-msg 20
@@ -809,15 +825,20 @@ test_verify_runs_check_when_any_other_file_changed() {
 
 test_verify_runs_check_when_a_submodule_moved_whatever_git_s_config_ignores() {
   counted_check
-  git init -q module
-  git -C module commit -q --allow-empty -m "one"
-  git -c advice.addEmbeddedRepo=false add -A && git commit -qm "chore(repo): a submodule"
-  git config diff.ignoreSubmodules all
+  hidden_submodule
   open_task
   verify_green
   expect_runs check 1 "first verify"
   git -C module commit -q --allow-empty -m "two"
   expect_run 2 "the submodule moved"
+}
+
+test_verify_is_red_when_check_moves_a_submodule_whatever_git_s_config_ignores() {
+  set_config check 'git -C module commit -q --allow-empty -m two'
+  hidden_submodule
+  open_task
+  verify_red
+  [[ "$out" == *"the check changed files git does not ignore"*"  module"* ]] || fail "$out"
 }
 
 test_verify_runs_check_when_a_rules_file_among_the_workflow_files_changed() {
@@ -2046,6 +2067,14 @@ test_a_spec_task_that_changes_more_than_docs_has_the_whole_close() {
   bash "$SCRIPTS/commit.sh" "$(message 'docs(backlog): more')" >/dev/null
   out="$(bash "$SCRIPTS/verify.sh" --integrate)"
   [[ "$out" == *"phase: close/review"* ]] || fail "$out"
+}
+
+test_a_spec_task_that_moves_a_submodule_has_the_whole_close_whatever_git_s_config_ignores() {
+  hidden_submodule
+  docs_spec_task
+  git -C module commit -q --allow-empty -m "two"
+  out="$(bash "$SCRIPTS/verify.sh" --integrate)"
+  [[ "$out" == *"check_integrate"* && "$out" != *"docs only"* ]] || fail "$out"
 }
 
 test_a_rules_file_changed_or_removed_is_a_doc_of_the_spec_task() {
