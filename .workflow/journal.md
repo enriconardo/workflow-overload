@@ -3,7 +3,7 @@
 branch: fix/hooks/guard-commit-match
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: fdae221
 started: 2026-12-28T08:35:36Z
 verify_red_streak: 0
@@ -38,8 +38,13 @@ Backlog items, as written:
 
 - `server/seeds/defects.py`, seed report 8: its comment says main still holds the rule with a real gap, `git -c` before the verb, which this task closes, and its quoted header line no longer matches `guard.sh`: a rerun of the `/defects` acceptance would find the report fixed. Another real gap, or a report expected as fixed. Source: final review (code-reviewer).
 
+- `typed_commit.py`: `SHELL_VALUED` takes a value only for a cluster that ends in `o`, so `bash -oe pipefail -c` and `bash -oc pipefail` hide the text of `-c`. Match an `o` or `O` anywhere in the cluster. Source: final review round 2 (code-reviewer).
+
 ## Log
 
 - 2026-12-28T08:35:36Z opened on fdae221 of main
 - 2026-12-28T08:47:13Z close-review-3021898bc664: .git/overload/kept/fix/hooks/guard-commit-match/close-review-3021898bc664.md
 - 2026-12-28T08:47:13Z final review round 1 on 3021898bc6641d045b08ad78fd69c281360f18c3: 1 blocking
+- 2026-12-28T08:54:39Z close-review-08b968e3c2ac: .git/overload/kept/fix/hooks/guard-commit-match/close-review-08b968e3c2ac.md
+- 2026-12-28T08:54:39Z final review round 2 on 08b968e3c2acaeeef3b638d2bf3e6d4601d25df9: 0 blocking
+- 2026-12-28T08:59:31Z checkpoint, the owner: "sì, aggiungi entrambi e procedi con il merge" (both backlog candidates; merge, its subject amended to the project convention, branch deleted, no push)
