@@ -42,7 +42,7 @@ main="$(cfg main)"
 mode="$(cfg integrate)"
 [[ "$mode" == merge ]] || die "integrate = '$mode' is not supported yet: this version merges locally (integrate = merge)."
 
-dirty="$(git status --porcelain -- . ":(exclude)$JOURNAL_FILE")"
+dirty="$(uncommitted -- . ":(exclude)$JOURNAL_FILE")"
 [[ -z "$dirty" ]] || die "the working tree has uncommitted changes: verify and commit them first.
 $dirty"
 

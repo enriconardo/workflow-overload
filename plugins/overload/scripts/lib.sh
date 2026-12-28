@@ -218,6 +218,15 @@ commit_tree_hash() {
   rm -f "$index"
 }
 
+# uncommitted [<git status argument>...]: the uncommitted changes, as git
+# status --porcelain lists them. --ignore-submodules=dirty, whatever git's
+# config or .gitmodules ignores: a submodule that moved counts, as in
+# work_tree_hash; changes inside one do not, since no commit of the project
+# can hold them.
+uncommitted() {
+  git status --porcelain --ignore-submodules=dirty "$@"
+}
+
 # The tree that may be committed, as `<tree> <branch> <time>`: the last green
 # verify's, whether its `check` ran, was skipped or is empty.
 verified_file() {

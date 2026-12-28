@@ -40,7 +40,7 @@ case "${1:-}" in
 esac
 
 [[ ! -f "$merging" ]] || die "a merge is under way: resolve it, verify and commit it, or undo it with sync.sh --abort."
-dirty="$(git status --porcelain -- . ":(exclude)$JOURNAL_FILE")"
+dirty="$(uncommitted -- . ":(exclude)$JOURNAL_FILE")"
 [[ -z "$dirty" ]] || die "the working tree has uncommitted changes: verify and commit them first.
 $dirty"
 git show-ref --verify --quiet "refs/heads/$main" || die "no local '$main' to take in."

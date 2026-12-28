@@ -376,6 +376,57 @@ test_commit_names_the_submodule_a_hook_moved_whatever_git_s_config_ignores() {
   [[ "$out" == *"The files it changed:"$'\n'"module"* ]] || fail "$out"
 }
 
+# moved_submodule: the submodule of hidden_submodule on another commit.
+moved_submodule() { git -C module commit -q --allow-empty -m "two"; }
+
+test_commit_takes_a_moved_submodule_whatever_git_s_config_ignores() {
+  hidden_submodule
+  open_task
+  moved_submodule
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  out="$(bash "$SCRIPTS/commit.sh" "$(message 'chore(repo): move the submodule')")"
+  [[ "$out" == *"committed"*"phase: close/check"* ]] || fail "$out"
+  expect_eq "$(git rev-parse HEAD:module)" "$(git -C module rev-parse HEAD)"
+}
+
+test_commit_takes_a_moved_submodule_that_gitmodules_ignores() {
+  hidden_submodule
+  git config --unset diff.ignoreSubmodules
+  git config -f .gitmodules submodule.module.path module
+  git config -f .gitmodules submodule.module.ignore all
+  git add -A && git commit -qm "chore(repo): .gitmodules"
+  open_task
+  verified_commit "more"
+  moved_submodule
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'chore(repo): move the submodule')" >/dev/null || fail "refused"
+  expect_eq "$(git rev-parse HEAD:module)" "$(git -C module rev-parse HEAD)"
+}
+
+test_a_moved_submodule_is_uncommitted_work_whatever_git_s_config_ignores() {
+  hidden_submodule
+  open_task
+  verified_commit "more"
+  moved_submodule
+  expect_fail "uncommitted changes" bash "$SCRIPTS/sync.sh"
+  expect_fail "uncommitted changes" bash "$SCRIPTS/integrate.sh"
+  [[ "$(bash "$SCRIPTS/status.sh")" == *"uncommitted changes:"*" M module"* ]] || fail "$(bash "$SCRIPTS/status.sh")"
+  git switch -q main
+  expect_fail "uncommitted changes" bash "$SCRIPTS/branch.sh" S docs/other "$(intent)"
+}
+
+test_changes_inside_a_submodule_are_not_the_project_s_uncommitted_work() {
+  hidden_submodule
+  git config --unset diff.ignoreSubmodules
+  echo "changed" >module/inside.txt
+  open_task || fail "branch.sh refused"
+  verified_commit "more"
+  bash "$SCRIPTS/sync.sh" >/dev/null || fail "sync.sh refused"
+  [[ "$(bash "$SCRIPTS/status.sh")" != *"uncommitted changes:"* ]] || fail "$(bash "$SCRIPTS/status.sh")"
+  bash "$SCRIPTS/integrate.sh" >/dev/null || fail "integrate.sh refused"
+  [[ -f module/inside.txt ]] || fail "the submodule's change is lost"
+}
+
 test_commit_reports_a_refusal_of_the_commit_msg_hook() {
   open_task
   refusing_hook commit-msg 20
@@ -1985,6 +2036,16 @@ test_branch_sends_a_build_whose_files_main_changed_to_its_expiry() {
   grep -q "expiry: main changed the spec's files" .workflow/journal.md || fail "not logged: $(cat .workflow/journal.md)"
 }
 
+test_branch_sends_a_build_whose_submodule_main_moved_to_its_expiry() {
+  hidden_submodule
+  spec_merged module
+  moved_submodule
+  git add -A && git commit -qm "chore(repo): move the submodule"
+  out="$(build_spec)"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get phase)" l/expiry
+  [[ "$out" == *"main changed the spec's files since its approval: module"* ]] || fail "$out"
+}
+
 test_branch_checks_the_rules_and_the_config_of_a_spec_without_depends_on() {
   spec_merged ""
   main_changes a.ts
@@ -2166,6 +2227,20 @@ test_restart_reopens_an_s_task_as_l_from_an_up_to_date_main() {
   [[ "$out" == *"stash@{0}"* ]] || fail "$out"
   git stash show --include-untracked --name-only 'stash@{0}' | grep -qx draft.txt || fail "the uncommitted work is not in the stash"
   [[ "$(bash "$SCRIPTS/status.sh")" == *"tier: L"* ]] || fail "status"
+}
+
+test_restart_names_a_moved_submodule_that_no_stash_holds() {
+  hidden_submodule
+  echo "older" >>README.md
+  git stash push -q -m "the human's own stash"
+  open_task
+  verified_commit "Attempt."
+  moved_submodule
+  out="$(bash "$SCRIPTS/restart.sh" "why")"
+  expect_eq "$(git stash list | wc -l | tr -d ' ')" 1
+  [[ "$out" != *"stash@{"* ]] || fail "another stash named: $out"
+  [[ "$out" == *"still in the working tree"*"module"* ]] || fail "$out"
+  expect_eq "$(git -C module log -1 --format=%s)" two
 }
 
 test_restart_takes_only_an_s_task() {

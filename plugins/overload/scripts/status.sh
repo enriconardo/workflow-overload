@@ -160,7 +160,7 @@ if [[ "$(cfg telemetry)" == true ]]; then
 else
   echo "- telemetry: off"
 fi
-dirty="$(git status --porcelain | head -n 10)"
+dirty="$(uncommitted -- . | head -n 10)"
 if [[ -n "$dirty" ]]; then
   echo "- uncommitted changes:"
   printf '%s\n' "$dirty" | sed 's/^/  /'

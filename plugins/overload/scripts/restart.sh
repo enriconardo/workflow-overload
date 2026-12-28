@@ -32,7 +32,8 @@ set -euo pipefail
 # backlog when main lacks them; drops the verified trees and the branch's
 # records, keeping the explorer's map and the plan's item it works. It
 # prints what it discarded: the commits, the attempt's tip, which `git
-# reflog <branch>` keeps, and the stash. The journal names neither, so that
+# reflog <branch>` keeps, and the stash, and what git left out of it (a
+# submodule that moved). The journal names none of it, so that
 # the spec does not start from the attempt.
 
 # shellcheck source=lib.sh
@@ -123,10 +124,14 @@ done
 
 tip="$(git rev-parse --short HEAD)"
 commits="$(git log --oneline "$base..HEAD")"
-stash=""
-if [[ -n "$(git status --porcelain -- . ":(exclude)$JOURNAL_FILE")" ]]; then
+stash="" left=""
+if [[ -n "$(uncommitted -- . ":(exclude)$JOURNAL_FILE")" ]]; then
+  stashed="$(git rev-parse -q --verify refs/stash || true)"
   git stash push --quiet --include-untracked -m "overload: the S attempt of $branch" -- . ":(exclude)$JOURNAL_FILE"
-  stash="$(git stash list -n 1 --format=%gd)"
+  # git stash leaves out a submodule that moved: with nothing else to stash
+  # it makes none, and the last one is another's.
+  [[ "$(git rev-parse -q --verify refs/stash || true)" == "$stashed" ]] || stash="$(git stash list -n 1 --format=%gd)"
+  left="$(uncommitted -- . ":(exclude)$JOURNAL_FILE")"
 fi
 
 git switch --quiet --force -C "$branch" "$main"
@@ -158,3 +163,4 @@ if [[ -n "$commits" ]]; then
   ((count <= 10)) || echo "  and $((count - 10)) more"
 fi
 [[ -z "$stash" ]] || echo "The uncommitted work is in $stash."
+[[ -z "$left" ]] || printf 'Not stashed, still in the working tree:\n%s\n' "$left"

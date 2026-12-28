@@ -117,7 +117,7 @@ current="$(current_branch)"
 git rev-parse -q --verify HEAD >/dev/null || die "'$main' has no commit yet: /overload:setup makes the first one."
 # A clean main, but for the first config that /overload:setup wrote and has
 # not committed yet: its first task is the one that commits it.
-dirty="$(git status --porcelain --untracked-files=all)"
+dirty="$(uncommitted --untracked-files=all)"
 if ! git cat-file -e "HEAD:$CONFIG_FILE" 2>/dev/null; then
   dirty="$(printf '%s\n' "$dirty" | grep -v -x -e "?? $CONFIG_FILE" -e "?? .workflow/backlog.md" || true)"
 fi
@@ -227,7 +227,7 @@ elif [[ "$command" == build ]]; then
   mapfile -t -O "${#watched[@]}" watched < <(rules_entries)
   watched+=("$CONFIG_FILE")
   [[ -z "$plan" ]] || watched+=("$plan")
-  mapfile -t changed < <(git diff --name-only --no-renames "$approved" HEAD -- "${watched[@]}")
+  mapfile -t changed < <(git diff --name-only --no-renames --ignore-submodules=none "$approved" HEAD -- "${watched[@]}")
   if ((${#changed[@]})); then
     phase=l/expiry
     shown="$(printf '%s, ' "${changed[@]:0:10}")"
