@@ -580,6 +580,54 @@ test_guard_denies_commit_and_merge_only_inside_a_task() {
   expect_eq "$(guard "bash $SCRIPTS/commit.sh msg")" "" "commit.sh allowed"
 }
 
+test_guard_denies_a_commit_or_merge_wherever_it_is_a_command() {
+  open_task
+  local command
+  # shellcheck disable=SC2016
+  for command in \
+    'git  commit' '/usr/bin/git commit -m x' 'git "commit" -m x' \
+    'git -C /x commit' 'git -c user.name=x commit -m x' 'git -C /x -c a=b --no-pager merge y' \
+    'git --git-dir /x/.git commit' 'X=1 Y="a b" git commit' 'env X=1 git commit' 'command git commit' \
+    'a;git commit' 'a && git commit' 'a || git merge y' 'a | git commit -F -' 'a & git commit' \
+    '(git commit)' '{ git commit; }' 'if a; then git commit; fi' '! git merge y' \
+    $'cd x\ngit commit -m x' $'git \\\n  commit' $'# don\'t\ngit commit' \
+    'x=$(git commit)' 'echo "$(git commit)"' 'echo `git merge y`' 'echo $((1 << 2)); git commit' \
+    'bash -c "git commit -m x"' "sh -ec 'cd x && git merge y'" 'eval "git commit"' \
+    '2>/dev/null git commit' 'a >f 2>&1 && git commit' \
+    "bash -euo pipefail -c 'git commit -m x'" "bash -o pipefail -c 'git commit'" "bash -ceuo pipefail 'git commit'" \
+    "bash --rcfile x +O extglob -c 'git commit'" $'bash -euo pipefail <<\'EOF\'\ngit commit\nEOF' "bash <<<'git commit'" \
+    'env -i git commit' 'env -u X git commit' 'time -p git commit' 'command -p git commit' \
+    $'echo $\'it\\\'s\'; git commit' $'bash -c $\'cd x\\ngit commit\'' $'bash -c "git \\\n commit"' \
+    $'bash <<EOF\ngit commit\nEOF' $'bash -s <<\'EOF\'\ncd x\ngit commit\nEOF' $'cat <<EOF | sh\ngit commit\nEOF' \
+    $'cat >f <<EOF\ntext\nEOF\ngit commit' $'cat >f <<-\'E F\'\n\ttext\n\tE F\ngit commit' \
+    $'cat <<A <<B && git commit\na\nA\nb\nB' $'cat <<<EOF\ngit commit' $'git commit -F - <<EOF\ntext\nEOF'; do
+    guard "$command" | grep -q '"deny"' || fail "not denied: $command"
+  done
+}
+
+test_guard_allows_a_command_that_only_mentions_a_commit_or_merge() {
+  open_task
+  local command
+  for command in \
+    "grep -n 'git commit' README.md" "echo 'use git merge'" 'echo "a; git commit"' 'echo git commit' \
+    'git log --grep "git commit"' 'git log merge' 'git commit-tree x' 'git mergetool' 'git show commit' \
+    $'echo $\'don\\\'t\' \'x; git commit\'' "bash -euo pipefail x.sh 'git commit'" "cat <<<'git commit'" \
+    'ls # git commit' $'echo "a\ngit commit"' 'echo a\;git commit' \
+    $'cat >f <<EOF\ngit commit -m x\nEOF' $'cat >f <<\'EOF\'\nit\'s\ngit merge y\nEOF\nls' \
+    $'python3 - <<EOF\ngit commit\nEOF' $'bash x.sh <<EOF\ngit commit\nEOF' $'bash y.sh\ncat <<EOF\ngit commit\nEOF'; do
+    expect_eq "$(guard "$command")" "" "allowed: $command"
+  done
+}
+
+test_guard_denies_a_commit_in_an_input_past_one_variable_s_limit() {
+  open_task
+  python3 -c '
+import json
+command = "git commit -F - <<EOF\n" + "a" * 300000 + "\nEOF"
+print(json.dumps({"tool_name": "Bash", "tool_input": {"command": command}}))' >"$WORK/large.json"
+  CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh" <"$WORK/large.json" | grep -q '"deny"' || fail "commit not denied"
+}
+
 # The read guard: step-test-author's reads of the source its chunk changes.
 # rg_project [<chunk 2's line>]: an L task at phase l/chunk-2/test, its
 # config's rules `CLAUDE.md, docs/adr/` and tests_glob the default, its
