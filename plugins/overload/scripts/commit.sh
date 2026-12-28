@@ -57,7 +57,7 @@ if [[ -x "$OVERLOAD_SCRIPTS/suite.sh" ]]; then
   bash "$OVERLOAD_SCRIPTS/suite.sh" check
 fi
 
-git add -A
+stage_all .
 # What is staged must be what verify recorded, whatever stat data the real
 # index held.
 verified_tree="$(cut -d' ' -f1 "$(verified_file)")"

@@ -183,6 +183,20 @@ state_dir() {
   printf '%s\n' "$dir"
 }
 
+# stage_all <pathspec>...: git add -A, with the submodules that moved
+# whatever .gitmodules ignores: since git 2.54, git add leaves out in silence
+# one whose `ignore` is `all`. It acts on GIT_INDEX_FILE, when set.
+stage_all() {
+  local entry path mode
+  git add -A -- "$@" || return 1
+  # Each entry is `:<old mode> <new mode> <old id> <new id> <status>`, then
+  # its path. What git add left out for another reason stays out.
+  while IFS= read -r -d '' entry && IFS= read -r -d '' path; do
+    read -r _ mode _ <<<"$entry"
+    [[ "$mode" != 160000 ]] || git update-index -- "$path" || return 1
+  done < <(git diff-files -z --no-renames --ignore-submodules=dirty -- "$@")
+}
+
 # The tree of the working directory as a commit would record it, untracked
 # files included and ignored files left out, without the journal: updating
 # it never invalidates a verify. Built in an index of its own, so that the
@@ -199,7 +213,7 @@ work_tree_hash() {
   else
     rm -f "$index"
   fi
-  GIT_INDEX_FILE="$index" git add -A >/dev/null 2>&1 || {
+  GIT_INDEX_FILE="$index" stage_all . >/dev/null 2>&1 || {
     rm -f "$index"
     die "git add failed while hashing the working tree."
   }
