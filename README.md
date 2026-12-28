@@ -422,7 +422,7 @@ python3 -m unittest discover -s server
 claude plugin validate .
 ```
 
-CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it; a change to `server/`, with one in `server/tests/`.
+`tests/check.sh` runs the first four and the JSON check at the same time, in about a minute; it is the config's `check`. CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it; a change to `server/`, with one in `server/tests/`.
 
 ### Deploying the telemetry server
 
