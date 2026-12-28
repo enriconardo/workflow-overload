@@ -39,3 +39,4 @@ The backlog item worked:
 - 2026-12-28T10:15:40Z opened on 6a42e89 of main
 - 2026-12-28T10:46:00Z close-review-fc4abcaa281b: .git/overload/kept/chore/repo/parallel-check/close-review-fc4abcaa281b.md
 - 2026-12-28T10:46:00Z final review round 1 on fc4abcaa281b9315f8e0c698104e7fa0a2cdb57b: 1 blocking
+- 2026-12-28T10:48:55Z the human, on the backlog: "aggiungi al backlog anche il profilo dei test lenti, non voglio che venga eseguito alcun test sul commit dell'aggiunta al backlog"; its commit goes through verify.sh with OVERLOAD_CHECK empty
