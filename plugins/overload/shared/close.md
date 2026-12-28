@@ -21,9 +21,22 @@ At every round, keep the reviewer's output and log the round with the HEAD it re
 
 - **blocking, one right answer**: fixed (by you, or by the step-implementer in a build of a spec), starting from a test that reproduces it when it is a bug; verify; commit the fixes on their own; then a new round on the new range;
 - **blocking, needs judgment**: under *Open findings*, for the checkpoint;
-- **not blocking**: under *Backlog candidates*, with its source (`code-reviewer`).
+- **not blocking**: through *The backlog filter*, below.
 
 A round that still finds blocking issues after the third goes to `shared/escalate.md`. You may reject a finding: write why under *Open findings*, and the human sees it.
+
+### The backlog filter
+
+It takes every non-blocking finding and every defect the task met, yours included, at the latest before the checkpoint. The first case that holds decides:
+
+- **a problem the human accepted with *skip*, or a lesson that stayed red**: a candidate, already decided by them;
+- **a feature or a study**: a candidate; whether it is worth a task is the human's to say;
+- **small, on lines the task changed**: one right fix, a few lines, no choice of behavior. Fix it now (you, or the step-implementer in a build of a spec), a bug from a test that reproduces it. One round only: all those known by the end of the first review round, in one commit of their own after a green verify, before the new round when a blocking finding calls for one, and with no new round for them alone. One found later goes on to the next cases;
+- **a defect that happened**, in real use or during the task, and not because someone provoked it to try the code: a candidate;
+- **a defect that loses work, data or money**, or a security defect with a plausible vector, even one only read in the code: a candidate;
+- **anything else**, a defect reproduced on purpose included: dropped.
+
+Note each under *Backlog candidates* in the journal, with its source (`code-reviewer`, main agent) and, for a defect, its evidence (`happened`, `reproduced` or `read`); a fixed or a dropped one in one line that starts with `fixed:` or `dropped:`.
 
 ## 3. Lessons — phase `close/lessons`
 
@@ -38,7 +51,9 @@ One message to the human:
 - what changes and why, in a few lines, and the diff's stat (`git diff --stat <base>..HEAD`); in a build, the chunks as the spec ticks them; in an acceptance, each step's outcome, the fixes with the step each answers, and the failures left for a revision of the plan;
 - the last verify's result, and `check_integrate`'s;
 - the findings that need their judgment, and those you rejected, with the reason;
-- the backlog candidates, each with its source, after you compared them with the config's `backlog` file (an empty one has no items): a candidate that matches an item says so, already there or already dropped, with the item's date and reason;
+- the small defects fixed in the one round of *The backlog filter*, one line each, saying whether a later review round saw them;
+- the backlog candidates that *The backlog filter* (2) lets through, each with its source and, for a defect, its evidence, after you compared them with the config's `backlog` file (an empty one has no items): a candidate that matches an item says so, already there or already dropped, with the item's date and reason;
+- the findings the filter dropped, one line each, so they can take one back;
 - the lessons the critic kept, each with its verdict; a dropped one as a single line, so they can take it back.
 - what a workaround of the workflow changed in their result (a test, a step or a review less, a choice the spec does not make), as what was done to their code;
 - with telemetry on, the reports to the maintainer, as `bash <scripts>/telemetry.sh defects` prints them, since that is what leaves: the human may drop one (`telemetry.sh defects drop <n>`, then list again, since the numbers move). On their go, at this checkpoint or at the one that lists them in place of it, `telemetry.sh defects send`;
@@ -49,7 +64,7 @@ Then stop and wait. The human gives the go and picks the lessons and backlog ite
 
 ## 5. Lessons and backlog — phase `close/write`
 
-With telemetry on, once the human has picked, record the counts: `bash <scripts>/telemetry.sh event lessons proposed=<n> kept_by_critic=<n> kept_by_human=<n>`, the lessons and retirements given to the critic, those it kept or revised, those the human approved; then `event backlog` with the candidates, those not already in the `backlog` file nor dropped from it, and those the human approved. None of either: zeros.
+With telemetry on, once the human has picked, record the counts: `bash <scripts>/telemetry.sh event lessons proposed=<n> kept_by_critic=<n> kept_by_human=<n>`, the lessons and retirements given to the critic, those it kept or revised, those the human approved; then `event backlog` with the candidates, a dropped one the human took back included, those not already in the `backlog` file nor dropped from it, and those the human approved. None of either: zeros.
 
 Write the approved lessons where they land, apply the approved retirements, and add the approved backlog items to the config's `backlog` file (if missing, create it with its heading, `# Backlog`) where its own rules put a new item, its header or its sections, else at its end; one item per entry: what, why, source. The rule, not its story: `git blame` gives the task and the date. Verify and commit the lessons on their own, then the backlog items on their own. A task that works an item of the backlog, as its intent names it, removes the item in a commit of its own; the file stays, its heading at least. A lesson that stays red goes to the human: retry, or skip, and the lesson leaves the task as a backlog item.
 
