@@ -59,7 +59,7 @@ Mark each finding, blocking or not, with how you know it:
 3. **Suggestions**: at most five, one line each.
 4. **Backlog candidates**: defects the change did not introduce, and suggestions worth a task of their own, one line each.
 
-   Each line of 3 and 4 gives `file:line`, whether it is a defect, a feature or a study, the evidence, whether the range changes those lines, and, for a defect, the work, data or money it loses and how, or the vector of a security defect, or `no loss`.
+   Each line of 3 and 4 gives `file:line`, whether it is a defect, a feature, a study or a cleanup (a refactor, a test more, a wording: nothing is wrong today), the evidence, whether the range changes those lines, and, for a defect, the work, data or money it loses and how, or the vector of a security defect, or `no loss`.
 5. **Left out**: the count of findings under 80, by point.
 6. **Not verified**, short: each suspicion, and what would settle it.
 

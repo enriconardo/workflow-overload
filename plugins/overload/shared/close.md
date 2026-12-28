@@ -31,10 +31,10 @@ It takes every non-blocking finding and every defect the task met, yours include
 
 - **a problem the human accepted with *skip*, or a lesson that stayed red**: a candidate, already decided by them;
 - **a feature or a study**: a candidate; whether it is worth a task is the human's to say;
-- **small, on lines the task changed**: one right fix, a few lines, no choice of behavior. Fix it now (you, or the step-implementer in a build of a spec), a bug from a test that reproduces it. One round only: all those known by the end of the first review round, in one commit of their own after a green verify, before the new round when a blocking finding calls for one, and with no new round for them alone. One found later goes on to the next cases;
+- **small, on lines the task changed**: one right fix, a few lines, no choice of behavior. Fix it now (you, or the step-implementer in a build of a spec), a bug from a test that reproduces it. One round per task, even when the human sends it back at the checkpoint: all those known by the end of the first review round, in one commit of their own after a green verify, before the new round when a blocking finding calls for one, and with no new round for them alone: log it (`journal.sh log "small fixes: <commit>"`). One found later goes on to the next cases;
 - **a defect that happened**, in real use or during the task, and not because someone provoked it to try the code: a candidate;
 - **a defect that loses work, data or money**, or a security defect with a plausible vector, even one only read in the code: a candidate;
-- **anything else**, a defect reproduced on purpose included: dropped.
+- **anything else**, a cleanup or a defect reproduced on purpose included: dropped.
 
 Note each under *Backlog candidates* in the journal, with its source (`code-reviewer`, main agent) and, for a defect, its evidence (`happened`, `reproduced` or `read`); a fixed or a dropped one in one line that starts with `fixed:` or `dropped:`.
 
