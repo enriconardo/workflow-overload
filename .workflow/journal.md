@@ -3,7 +3,7 @@
 branch: fix/scripts/run-record-counts
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 680525b
 started: 2026-12-28T14:43:11Z
 verify_red_streak: 0
@@ -35,6 +35,12 @@ Backlog items the task works, as the file writes them:
 
 ## Backlog candidates
 
+- `branch.sh` leaves the suite and base refs of a branch deleted by hand to a new branch of the same name (code-reviewer)
+- a chunk whose first valid red is a `--without-code` run is counted again in a later session (code-reviewer)
+
 ## Log
 
 - 2026-12-28T14:43:11Z opened on 680525b of main
+- 2026-12-28T14:47:33Z close-review-6ee7af6f914e: .git/overload/kept/fix/scripts/run-record-counts/close-review-6ee7af6f914e.md
+- 2026-12-28T14:47:33Z final review round 1 on 6ee7af6f914e76d90c4f871ef32b3f174e53bfb4: 0 blocking
+- 2026-12-28T14:48:15Z checkpoint: go from the owner ("confermo, procedi con il merge"); backlog: candidate 1 kept, candidate 2 dropped; no lessons
