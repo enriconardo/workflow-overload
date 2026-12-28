@@ -752,3 +752,27 @@ test_telemetry_records_the_red_check_s_outcome() {
   expect_eq "$(t_field red_check result)" $'valid\ninvalid\nvalid\nskipped'
   expect_eq "$(t_field red_check green)" $'1\nnull\n0\nnull'
 }
+
+test_telemetry_records_the_red_check_s_chunk_and_whether_it_had_a_valid_one() {
+  t_on
+  fake_runner
+  open_l_task
+  write_spec approved "- [ ] 1. Greet (test-first): a.ts" "- [ ] 2. Part (test-first): b.ts"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-1/red
+  write_test a.test.ts load
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null || true
+  write_test a.test.ts "case one assert" "case two pass"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  bash "$SCRIPTS/red-check.sh" --without-code >/dev/null
+  # the next chunk starts from a new HEAD
+  git add -A && git commit -qm "feat(greet): chunk 1"
+  bash "$SCRIPTS/journal.sh" set phase l/chunk-2/red
+  write_test b.test.ts "case three assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(t_field red_check result)" $'invalid\nvalid\nvalid\nvalid'
+  expect_eq "$(t_field red_check chunk)" $'1\n1\n1\n2'
+  expect_eq "$(t_field red_check again)" $'null\nnull\ntrue\nnull'
+}
