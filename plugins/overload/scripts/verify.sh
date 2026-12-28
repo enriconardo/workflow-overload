@@ -6,7 +6,15 @@ set -euo pipefail
 # changes no file: a run that changed one git does not ignore is red,
 # whatever its exit.
 #
-#   verify.sh [--integrate] [--lines <n>]
+#   verify.sh [--force] [--integrate] [--lines <n>]
+#
+# .git/overload/last-check holds the last run of `check` that was green and
+# changed no file: its tree, then its command. On that tree, with that
+# command, `check` is skipped, and the verify goes on as after a green one;
+# --force runs it whatever the record says, as after a change of the
+# environment, which the tree does not show. A skip writes no record. A
+# `check` that ran on a tree it could have skipped, and was red or left a
+# file changed, deletes it: the same content gave two outcomes.
 #
 # On a task's branch with recorded suites, the recorded test files run too,
 # after a green check, and must all pass: a chunk's tests that `check` leaves
@@ -45,6 +53,7 @@ require_config
 
 lines=80
 integrate=0
+force=0
 while (($#)); do
   case "$1" in
     --lines)
@@ -56,7 +65,11 @@ while (($#)); do
       integrate=1
       shift
       ;;
-    *) die "usage: verify.sh [--integrate] [--lines <n>]" ;;
+    --force)
+      force=1
+      shift
+      ;;
+    *) die "usage: verify.sh [--force] [--integrate] [--lines <n>]" ;;
   esac
 done
 
@@ -67,6 +80,15 @@ state="$(state_dir)"
 output="$state/verify-output.txt"
 branch="$(current_branch)"
 tree="$(work_tree_hash)"
+
+# Whether check was green on this very tree, with the command in force.
+record="$state/last-check"
+skippable=0
+if [[ -n "$command" && -f "$record" ]]; then
+  green_tree="" green_command=""
+  { read -r green_tree && IFS= read -r green_command; } <"$record" || true
+  [[ "$green_tree" != "$tree" || "$green_command" != "$command" ]] || skippable=1
+fi
 
 task=0
 if [[ -f "$JOURNAL_FILE" && -n "$branch" && "$branch" != "$(cfg main)" ]]; then
@@ -125,13 +147,20 @@ green_phase() {
 started="$(date +%s)"
 status=0
 failed=""
+# check's own exit, empty when it did not run.
+checked=""
 : >"$output"
 set +e
 if [[ -n "$command" ]]; then
-  ran+=(check)
-  run_project "$command" >>"$output" 2>&1
-  status=$?
-  ((status == 0)) || failed=check
+  if ((skippable && !force)); then
+    ran+=("check skipped: nothing changed since its last green run")
+  else
+    ran+=(check)
+    run_project "$command" >>"$output" 2>&1
+    status=$?
+    checked=$status
+    ((status == 0)) || failed=check
+  fi
 fi
 suite=()
 if ((status == 0 && task)); then
@@ -206,6 +235,16 @@ seconds=$(($(date +%s) - started))
 changed=""
 after="$(work_tree_hash)"
 [[ "$after" == "$tree" ]] || changed="$(git diff --name-only --no-renames "$tree" "$after")"
+
+# Before the verdict: the recorded tests or check_integrate red after a green
+# check leave its green standing.
+if [[ -n "$checked" ]]; then
+  if ((checked == 0)) && [[ -z "$changed" ]]; then
+    printf '%s\n%s\n' "$tree" "$command" >"$record"
+  elif ((skippable)); then
+    rm -f "$record"
+  fi
+fi
 
 if ((status == 0)) && [[ -z "$changed" ]]; then
   printf '%s %s %s\n' "$tree" "${branch:-HEAD}" "$(now)" >"$(verified_file)"

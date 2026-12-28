@@ -35,7 +35,7 @@ Show the human the proposal as it came. They answer the questions, counter-propo
 
 On their acceptance, write `.workflow/config`: a `key = value` line for each key of the table, in its order, `check` even when empty (a config without it is refused); `red_types` waits for 4. A value never holds ` #`, which starts a comment: a command that needs one goes in a script of the project. Write a backlog file at `backlog` if there is none, holding only its heading, `# Backlog`: an empty file reads as a missing one. Write the accepted text in the rule files. An accepted folder of decision records: create it with its template, and add it to `rules`. Remove nothing the project already had.
 
-Then run `bash <scripts>/verify.sh` on the main branch. It must be green: a red main makes every task red. A red goes to the human with its last lines; fix the config with them and run it again. No agent for one command. A session that cannot reach the project's container sets `OVERLOAD_CHECK` and `OVERLOAD_RUN_TESTS` to commands that run without it; the config keeps the project's.
+Then run `bash <scripts>/verify.sh --force` on the main branch: `--force`, because the command is on trial, and a verify otherwise skips a `check` already green on this tree. It must be green: a red main makes every task red. A red goes to the human with its last lines; fix the config with them and run it again. No agent for one command. A session that cannot reach the project's container sets `OVERLOAD_CHECK` and `OVERLOAD_RUN_TESTS` to commands that run without it; the config keeps the project's.
 
 ## 4. Measure `red_types`
 

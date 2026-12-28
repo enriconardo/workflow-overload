@@ -120,6 +120,8 @@ Any key can be overridden for one session by `OVERLOAD_<KEY>`, even to empty: a 
 - is fast enough to run before every commit, and gives the same result on the same tree;
 - prints the cause of a red in its last lines, the ones `verify.sh` shows.
 
+`verify.sh` skips `check` on a tree it was last green on, with the same command. A change of the environment (a dependency, a file git ignores) does not show in the tree: after one, `verify.sh --force` runs `check` all the same.
+
 It checks the whole tree, never only what changed: on main at the first verify, and after main is taken into a branch, a scoped command would check nothing. Some examples:
 
 ```
@@ -167,7 +169,7 @@ Branch names and commit messages follow the project's rules (its CLAUDE.md, its 
 | `.workflow/plans/` | main | the plans: approved and revised by a task, an item ticked by the task that ends it, or dropped by a task with the reason; one open at a time |
 | `.workflow/inputs/<slug>/` | main | the documents given with a request, named as the spec or task that uses them |
 | `.workflow/reference/` | the working tree, briefly | the test-author's throwaway model of a type-level case; deleted before its suite is recorded |
-| `.git/overload/` | the clone | the verified tree, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge |
+| `.git/overload/` | the clone | the verified tree, the tree and command of the last green `check`, the output of the last verify and red check and the red check's report, and the files a task keeps for a later session (the explorer's map), in a folder per branch removed at its merge; which branch works an item of the plan, until its merge |
 | `refs/overload/suite/<branch>/<n>` | the clone | the test-author's recorded suites, outside every branch; deleted at the merge |
 | `.git/overload/telemetry/` | the clone | with `telemetry` on: the clone's `install_id`, the `spec_key` of the specs' ids, each task's id, the sessions' events, the defect reports held for your go, and the records sent and refused ([Telemetry](#telemetry)) |
 
@@ -240,7 +242,7 @@ An L task ends with its spec approved on main; `/overload:build` builds it.
 4. **Spec review** (`spec-reviewer`): correctness, and a critique of the premises: was the problem seen, what is the strongest alternative, what is missing. It gets the spec and the code map, never a summary of the discussion, and does not read the journal. A later round gets the objections accepted and the diff since the round before, even of a spec not yet committed: it checks each is fixed, and objects only to what changed.
 5. **Split** (`spec-splitter`), always, even for one chunk: the fewest chunks, each under about 6–7 files or 10–15 test cases, each green alone, each test-first, of tests only, or neither.
 6. **Lessons and checkpoint**, the task's only checkpoint: you approve the spec and pick the lessons and backlog items to keep. A spec the splitter finds beyond an L after its review is too large for one build: the checkpoint proposes to turn it into a plan, unless a plan is open, and for an item's spec into a revision of the plan that splits the item. On your go, `restart.sh --plan` leaves the spec's draft at its path, for the plan to start from, and the task goes on as a plan task; the plan task drops the draft, turned into the plan, and commits it with the plan, which cites it where an item starts from it.
-7. **Merge**: the spec is committed as `status: approved`. A task of docs only (specs, plans, their inputs, rules files, the backlog) closes without `check_integrate` and without the final review, which the spec review and your approval stand for: it takes in a moved main, runs `check`, writes what you picked, and merges. It ends by naming `/overload:build <spec>`, best after a `/clear`: the build needs none of this session's context.
+7. **Merge**: the spec is committed as `status: approved`. A task of docs only (specs, plans, their inputs, rules files, the backlog) closes without `check_integrate` and without the final review, which the spec review and your approval stand for: it takes in a moved main, runs `check` (skipped when nothing changed since its last green run), writes what you picked, and merges. It ends by naming `/overload:build <spec>`, best after a `/clear`: the build needs none of this session's context.
 
 ### A plan and its items
 
@@ -294,9 +296,9 @@ A step that failed leaves the plan approved: `/overload:task <plan> <the change>
 
 ### Close
 
-Every task ends the same way: an S, the spec task of an L, a plan task, a change of a plan or spec, a build, an acceptance. A task that decides on main (a spec, a plan, a change) of docs only runs steps 1, 5 and 6 alone, with `check` and no `check_integrate`: its lessons went to its checkpoint. In a build of a spec, `step-implementer` writes the fixes, each from a test that reproduces it; elsewhere the main agent does. An acceptance without fixes runs step 1 with `check_integrate`, then goes to the lessons.
+Every task ends the same way: an S, the spec task of an L, a plan task, a change of a plan or spec, a build, an acceptance. A task that decides on main (a spec, a plan, a change) of docs only runs steps 1, 5 and 6 alone, with `check` (skipped when nothing changed since its last green run) and no `check_integrate`: its lessons went to its checkpoint. In a build of a spec, `step-implementer` writes the fixes, each from a test that reproduces it; elsewhere the main agent does. An acceptance without fixes runs step 1 with `check_integrate`, then goes to the lessons.
 
-1. **Sync and integration check**: when main moved, `sync.sh` merges it into the branch without committing; `verify.sh --integrate` then runs `check` and `check_integrate`, the slow local tests. A red is fixed on the branch like any other, and the merge is committed with its fixes; a red that main shows alone, or a conflict, comes to you.
+1. **Sync and integration check**: when main moved, `sync.sh` merges it into the branch without committing; `verify.sh --integrate` then runs `check`, unless nothing changed since its last green run, and `check_integrate`, the slow local tests. A red is fixed on the branch like any other, and the merge is committed with its fixes; a red that main shows alone, or a conflict, comes to you.
 2. **Final review** (`code-reviewer`) of the whole range against the intent or the spec. Only six cases block: a bug a plausible caller meets, a security defect, a requirement missed or out of scope, a missing or vacuous test, a broken convention no tool checks, a misleading doc. Findings below confidence 80 are counted, not reported. Fixes are commits of their own, and a new round reviews only what changed.
 3. **Lessons** (`lesson-critic`): rules proposed only for problems that got past the step meant to catch them, judged against the rules they would join before you see them.
 4. **Checkpoint**: a summary of the change, the last verify, the findings that need your judgment, the backlog candidates and the lessons. You give the go and pick what to keep, or ask for changes.

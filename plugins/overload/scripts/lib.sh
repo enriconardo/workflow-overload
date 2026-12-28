@@ -171,7 +171,8 @@ main_from_upstream() {
   git update-ref "refs/heads/$main" "$new" "$old"
 }
 
-# The plugin's state for this clone: the verified tree and the runs' output.
+# The plugin's state for this clone: the verified tree, the last green
+# `check` (verify.sh's last-check) and the runs' output.
 # Inside .git, so that it never lands in a commit.
 state_dir() {
   local dir
@@ -215,6 +216,8 @@ commit_tree_hash() {
   rm -f "$index"
 }
 
+# The tree that may be committed, as `<tree> <branch> <time>`: the last green
+# verify's, whether its `check` ran, was skipped or is empty.
 verified_file() {
   printf '%s/verified\n' "$(state_dir)"
 }
@@ -227,7 +230,7 @@ integrated_file() {
   printf '%s/verified-integrate\n' "$(state_dir)"
 }
 
-# Succeeds when the working tree is the one the last green verify checked.
+# Succeeds when the working tree is the one the last green verify recorded.
 is_verified() {
   local file
   file="$(verified_file)"

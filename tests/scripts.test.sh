@@ -447,6 +447,242 @@ test_verify_integrate_without_check_integrate_runs_check_only() {
   expect_fail "usage" bash "$SCRIPTS/verify.sh" --integrated
 }
 
+# The skip of check: a tree check was green on is not checked again.
+UNCHANGED="check skipped: nothing changed since its last green run"
+
+# counted_check: a check, `bash check.sh`, and a check_integrate that leave a
+# line outside the tree at each run. check is red when the README holds BROKEN
+# or red.ignored exists, and changes the README when fix.ignored exists;
+# check_integrate is red when slow.ignored exists, and changes the README when
+# slowfix.ignored exists. Git ignores the four files.
+counted_check() {
+  echo "*.ignored" >.gitignore
+  cat >check.sh <<SH
+echo run >>"$WORK/check.runs"
+if [[ -f red.ignored ]] || grep -q BROKEN README.md; then echo "Failed: check"; exit 1; fi
+if [[ -f fix.ignored ]]; then echo fixed >>README.md; fi
+SH
+  cat >slow.sh <<SH
+echo run >>"$WORK/check_integrate.runs"
+if [[ -f slow.ignored ]]; then echo "Failed: slow"; exit 1; fi
+if [[ -f slowfix.ignored ]]; then echo fixed >>README.md; fi
+SH
+  set_config check 'bash check.sh'
+  set_config check_integrate 'bash slow.sh'
+  git add -A && git commit -qm "chore(repo): checks that count their runs"
+}
+
+# expect_runs <check|check_integrate> <n> <when>: how often it ran so far.
+expect_runs() {
+  local n=0
+  [[ ! -f "$WORK/$1.runs" ]] || n="$(wc -l <"$WORK/$1.runs" | tr -d ' ')"
+  expect_eq "$n" "$2" "runs of $1, $3"
+}
+
+# verify_green, verify_red [<option>...]: a verify that must end so, its
+# output in $out.
+verify_green() {
+  out="$(bash "$SCRIPTS/verify.sh" "$@" 2>&1)" || fail "'verify.sh $*' not green: $out"
+  [[ "$out" == *"verify: green"* ]] || fail "'verify.sh $*' says no green: $out"
+}
+
+verify_red() {
+  if out="$(bash "$SCRIPTS/verify.sh" "$@" 2>&1)"; then fail "'verify.sh $*' green: $out"; fi
+  [[ "$out" == *"verify: red"* ]] || fail "'verify.sh $*' says no red: $out"
+}
+
+test_verify_skips_check_on_the_tree_of_its_last_green_run() {
+  counted_check
+  open_task
+  echo "More." >>README.md
+  verify_green
+  [[ "$out" != *"skipped"* ]] || fail "the first run skipped: $out"
+  expect_runs check 1 "first verify"
+  verify_green
+  expect_runs check 1 "same tree"
+  [[ "$out" =~ verify:\ green\ in\ [0-9]+s\ \("$UNCHANGED"\)\;\ tree\ [0-9a-f]+\ recorded\ \(full\ output: ]] || fail "$out"
+  source_lib
+  is_verified || fail "a skip left the tree unverified"
+}
+
+test_verify_keeps_the_last_green_check_through_a_red_of_another_tree() {
+  counted_check
+  open_task
+  verify_green
+  echo BROKEN >>README.md
+  verify_red
+  expect_runs check 2 "the changed README"
+  source_lib
+  is_verified && fail "a red left the tree verified"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get verify_red_streak)" 1 "after the red"
+  echo "# demo" >README.md
+  verify_green
+  expect_runs check 2 "the change undone"
+  [[ "$out" == *"($UNCHANGED)"* ]] || fail "$out"
+  is_verified || fail "the skip did not verify the tree"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get verify_red_streak)" 0 "after the skip"
+}
+
+test_verify_force_runs_check_on_an_unchanged_tree() {
+  counted_check
+  open_task
+  verify_green
+  verify_green --force
+  expect_runs check 2 "--force"
+  [[ "$out" != *"skipped"* ]] || fail "$out"
+  expect_runs check_integrate 0 "without --integrate"
+  verify_green --force --integrate
+  expect_runs check 3 "--force --integrate"
+  expect_runs check_integrate 1 "--force --integrate"
+  verify_green --integrate --force
+  expect_runs check 4 "--integrate --force"
+  expect_runs check_integrate 2 "--integrate --force"
+  verify_green --lines 3 --force --integrate
+  expect_runs check 5 "--lines 3 --force --integrate"
+  expect_runs check_integrate 3 "--lines 3 --force --integrate"
+  verify_green --force --lines 3
+  expect_runs check 6 "--force --lines 3"
+}
+
+test_verify_checks_again_after_a_forced_check_red_on_an_unchanged_tree() {
+  counted_check
+  open_task
+  verify_green
+  touch red.ignored
+  verify_red --force
+  expect_runs check 2 "--force"
+  verify_red
+  expect_runs check 3 "after the forced red"
+}
+
+test_verify_checks_again_after_a_forced_check_that_changed_a_file() {
+  counted_check
+  open_task
+  verify_green
+  touch fix.ignored
+  verify_red --force
+  [[ "$out" == *"changed files git does not ignore"*"README.md"* ]] || fail "$out"
+  expect_runs check 2 "--force"
+  echo "# demo" >README.md
+  verify_red
+  expect_runs check 3 "after the forced check that wrote"
+  [[ "$out" == *"changed files git does not ignore"*"README.md"* ]] || fail "$out"
+}
+
+test_verify_checks_again_after_check_integrate_changed_a_file() {
+  counted_check
+  open_task
+  touch slowfix.ignored
+  verify_red --integrate
+  [[ "$out" == *"changed files git does not ignore"*"README.md"* ]] || fail "$out"
+  expect_runs check 1 "a tree never checked"
+  expect_runs check_integrate 1 "a tree never checked"
+  echo "# demo" >README.md
+  verify_green
+  expect_runs check 2 "after the check_integrate that wrote"
+  [[ "$out" != *"skipped"* ]] || fail "$out"
+}
+
+test_verify_checks_again_after_a_forced_verify_whose_check_integrate_changed_a_file() {
+  counted_check
+  open_task
+  verify_green
+  touch slowfix.ignored
+  verify_red --force --integrate
+  [[ "$out" == *"changed files git does not ignore"*"README.md"* ]] || fail "$out"
+  expect_runs check 2 "--force --integrate"
+  expect_runs check_integrate 1 "--force --integrate"
+  echo "# demo" >README.md
+  verify_green
+  expect_runs check 3 "after the forced verify whose check_integrate wrote"
+  [[ "$out" != *"skipped"* ]] || fail "$out"
+}
+
+test_verify_skips_only_for_the_command_that_was_green() {
+  counted_check
+  open_task
+  OVERLOAD_CHECK=true verify_green
+  expect_runs check 0 "another command"
+  verify_green
+  expect_runs check 1 "the config's command, after another's green"
+  [[ "$out" != *"skipped"* ]] || fail "$out"
+  OVERLOAD_CHECK='bash check.sh' verify_green
+  expect_runs check 1 "the same command from the environment"
+  [[ "$out" == *"($UNCHANGED)"* ]] || fail "$out"
+}
+
+test_verify_with_an_empty_check_leaves_the_last_green_run_alone() {
+  counted_check
+  set_config check ''
+  git commit -qam "chore(repo): no check"
+  open_task
+  local run
+  for run in first second; do
+    out="$(bash "$SCRIPTS/verify.sh")"
+    [[ "$out" =~ ^"verify: the config has no 'check' command, nothing checked; tree "[0-9a-f]+" recorded."$ ]] || fail "$run run: $out"
+  done
+  OVERLOAD_CHECK='bash check.sh' verify_green
+  expect_runs check 1 "a tree recorded unchecked"
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  OVERLOAD_CHECK='bash check.sh' verify_green
+  expect_runs check 1 "a green run, then an empty check"
+  [[ "$out" == *"($UNCHANGED)"* ]] || fail "$out"
+}
+
+test_verify_integrate_skips_check_and_runs_check_integrate() {
+  counted_check
+  open_task
+  verified_commit "More."
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get phase)" close/check
+  verify_green --integrate
+  expect_runs check 1 "--integrate on the committed tree"
+  expect_runs check_integrate 1 "--integrate on the committed tree"
+  [[ "$out" == *"($UNCHANGED, check_integrate)"*"phase: close/review"* ]] || fail "$out"
+  bash "$SCRIPTS/journal.sh" set phase close/check
+  touch slow.ignored
+  verify_red --integrate
+  [[ "$out" == *"verify: red"*"on check_integrate"* ]] || fail "$out"
+  expect_runs check 1 "check_integrate red"
+  expect_runs check_integrate 2 "check_integrate red"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get phase)" close/check "a red moved"
+  source_lib
+  is_verified && fail "a red check_integrate after a skip left the tree verified"
+  verify_red --integrate
+  expect_runs check 1 "after a red check_integrate"
+  expect_runs check_integrate 3 "after a red check_integrate"
+}
+
+test_verify_records_a_green_check_before_a_red_check_integrate() {
+  counted_check
+  open_task
+  echo "More." >>README.md
+  touch slow.ignored
+  verify_red --integrate
+  expect_runs check 1 "a tree never checked"
+  expect_runs check_integrate 1 "a tree never checked"
+  rm slow.ignored
+  verify_green --integrate
+  expect_runs check 1 "the next --integrate"
+  expect_runs check_integrate 2 "the next --integrate"
+  [[ "$out" == *"($UNCHANGED, check_integrate)"* ]] || fail "$out"
+}
+
+test_telemetry_records_a_skipped_check_as_one_green_verify() {
+  counted_check
+  t_on
+  open_task
+  verify_green
+  expect_eq "$(t_field verify result)" green
+  verify_green
+  expect_runs check 1 "same tree"
+  expect_eq "$(t_field verify result)" $'green\ngreen'
+}
+
+test_verify_usage_names_force() {
+  expect_fail "usage: verify.sh" bash "$SCRIPTS/verify.sh" --bogus
+  expect_fail "--force" bash "$SCRIPTS/verify.sh" --bogus
+}
+
 test_integrate_needs_check_integrate_green_since_main_last_moved() {
   slow_check
   open_task
@@ -2071,7 +2307,7 @@ scripts_run() {
     "bash $SCRIPTS/journal.sh log x"
     "bash $SCRIPTS/branch.sh M docs/other $(intent)"
     "bash $SCRIPTS/plan.sh check .workflow/plans/none.md"
-    "bash $SCRIPTS/verify.sh"
+    "bash $SCRIPTS/verify.sh --force"
   )
   local run
   for run in "${runs[@]}"; do
