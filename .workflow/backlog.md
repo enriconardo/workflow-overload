@@ -84,8 +84,6 @@
 
 - **Telemetry: count the skips of `check`.** `verify.sh` will record a skip as an ordinary green, so `verify`'s counts and seconds mix skips and real runs: the gain cannot be measured, and the study of the chunk's verify loses its base. Needs a field in `server/schema.py`. Source: spec review of 2026-12-28-verify-skip-check, objection 6.
 
-- **`--ignore-submodules=none` in `verify.sh` has no test and no comment.** `only_workflow_files` needs it: with `diff.ignoreSubmodules = all`, `git diff` without the flag hides a moved submodule, and `check` would be skipped. A test, or a comment that says why the flag is there. Source: final review of `feature/scripts/verify-skip-check` (code-reviewer).
-
 - **Comments that say "checked" of a tree a skip only recorded.** `commit.sh` (its header and the check of the verified tree) and `integrate.sh` still say the tree "the last green verify checked"; since `verify.sh` can skip `check`, it is the tree it recorded, as `lib.sh` says. Source: final review of `feature/scripts/verify-skip-check` (code-reviewer).
 
 - **A multi-line `OVERLOAD_CHECK` runs only its last line, with no warning.** `cfg` in `lib.sh` pipes the value through `tail -n 1`. Read in the code, not run. To refuse such a value, or run it whole. Source: final review of `feature/scripts/verify-skip-check` (code-reviewer).

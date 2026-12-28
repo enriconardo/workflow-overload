@@ -86,7 +86,9 @@ tree="$(work_tree_hash)"
 
 # only_workflow_files <from> <to>: succeeds when every path that differs
 # between the two trees is a workflow file and none is of the rules. A tree
-# git cannot compare, as one gc pruned, is not "no difference".
+# git cannot compare, as one gc pruned, is not "no difference". Without
+# --ignore-submodules=none, a diff.ignoreSubmodules in git's config would
+# hide a submodule that moved.
 only_workflow_files() {
   local paths="$state/changed-since-check" backlog entry file
   local -a rules=()

@@ -807,6 +807,19 @@ test_verify_runs_check_when_any_other_file_changed() {
   expect_run $((n + 1)) "a source moved into .workflow/specs/"
 }
 
+test_verify_runs_check_when_a_submodule_moved_whatever_git_s_config_ignores() {
+  counted_check
+  git init -q module
+  git -C module commit -q --allow-empty -m "one"
+  git -c advice.addEmbeddedRepo=false add -A && git commit -qm "chore(repo): a submodule"
+  git config diff.ignoreSubmodules all
+  open_task
+  verify_green
+  expect_runs check 1 "first verify"
+  git -C module commit -q --allow-empty -m "two"
+  expect_run 2 "the submodule moved"
+}
+
 test_verify_runs_check_when_a_rules_file_among_the_workflow_files_changed() {
   counted_check
   set_config rules 'CLAUDE.md, .workflow/specs/, .workflow/inputs/x/style.md'
