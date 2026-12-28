@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook on Bash, Read and Grep: inside a Workflow Overload task, refuses a `git commit`
 # or `git merge` typed directly, since commits go through commit.sh, on the
-# tree verify checked, and merges through integrate.sh; one a command only
+# tree verify recorded, and merges through integrate.sh; one a command only
 # mentions, in a quoted word or a heredoc, passes (typed_commit.py). Silent without a
 # journal, and cheap: Python only runs when one exists. With the telemetry
 # on, it records a denial, and the session's effort level when it changes,

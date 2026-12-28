@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Commits the working tree of a task's branch, only when it is the tree the
-# last green verify checked. Everything goes in, the journal included: one
+# last green verify recorded. Everything goes in, the journal included: one
 # commit is one logical change, so code, review fixes and lessons are
 # separate runs of verify and of this script. The message is the model's,
 # written to the project's rules; the project's hooks judge it, and a commit
@@ -13,7 +13,7 @@ set -euo pipefail
 #
 # The commit moves the phase, in the journal it commits: from s/implement to
 # close/check when it changes more than the config; from close/check to
-# close/review when its tree is the one verify.sh --integrate checked, or to
+# close/review when its tree is the one verify.sh --integrate recorded, or to
 # close/write on a task of docs only that decides on main, or to
 # close/lessons on an acceptance without fixes (lib.sh's close_next); from
 # a/run to close/check when it changes the acceptance's plan alone, every
@@ -50,7 +50,7 @@ subject="$(grep -v -m 1 -e '^#' -e '^[[:space:]]*$' "$message" || true)"
 if [[ -z "$(git status --porcelain)" && ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; then
   die "nothing to commit."
 fi
-is_verified || die "the working tree is not the one the last green verify checked: run verify.sh first."
+is_verified || die "the working tree is not the one the last green verify recorded: run verify.sh first."
 
 # The test-author's suite, once recorded, is changed by nobody else.
 if [[ -x "$OVERLOAD_SCRIPTS/suite.sh" ]]; then
@@ -58,7 +58,7 @@ if [[ -x "$OVERLOAD_SCRIPTS/suite.sh" ]]; then
 fi
 
 git add -A
-# What is staged must be what verify checked, whatever stat data the real
+# What is staged must be what verify recorded, whatever stat data the real
 # index held.
 verified_tree="$(cut -d' ' -f1 "$(verified_file)")"
 if [[ "$(commit_tree_hash "$(git write-tree)")" != "$verified_tree" ]]; then
@@ -171,7 +171,7 @@ if ! git commit --quiet -F "$message"; then
   die "git refused the commit, most likely through a hook of the project: its output is above. Fix what it says (verify again after changing a file), then commit again."
 fi
 # A pre-commit hook that rewrites staged files (lint-staged, a formatter)
-# changes the tree after the check: the commit must be the verified tree.
+# changes the tree after the verify: the commit must be the verified tree.
 committed="$(commit_tree_hash HEAD)"
 if [[ "$committed" != "$verified_tree" ]]; then
   changed="$(git diff --name-only --no-renames "$verified_tree" "$committed")"
@@ -180,7 +180,7 @@ if [[ "$committed" != "$verified_tree" ]]; then
   git reset -q --soft HEAD^
   [[ -z "$other" ]] || printf '%s\n' "$other" >"$(git rev-parse --git-path MERGE_HEAD)"
   phase_back
-  die "a hook changed the commit's tree after verify checked it: the commit is undone, the hook's changes are in the working tree. Verify them, then commit again. The files it changed:
+  die "a hook changed the commit's tree after verify recorded it: the commit is undone, the hook's changes are in the working tree. Verify them, then commit again. The files it changed:
 $changed"
 fi
 git log -1 --format='committed %h %s'
