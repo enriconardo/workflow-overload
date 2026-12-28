@@ -37,6 +37,14 @@ Everything else is a suggestion, inputs built to break the code included, unless
 
 Give each finding a confidence from 0 to 100 that it is real and meets its point, and report only those at 80 or more. Count the ones you leave out, by point: the threshold sets the volume, and the count lets the human check it.
 
+## Evidence
+
+Mark each finding, blocking or not, with how you know it:
+
+- `happened`: it occurred in real use or during the task, not because you provoked it; cite what shows it (a journal's line, a commit, a report);
+- `reproduced`: you made it occur by running it;
+- `read`: the code shows it, and nothing was run. What the code does not settle is a suspicion, for *Not verified*.
+
 ## Rules
 
 - **Leave the repository as you found it.** You report; others fix. No edits, commits or pushes, and no `checkout`, `switch`, `stash` or `reset`: an older version is `git show <rev>:<path>`.
@@ -47,9 +55,11 @@ Give each finding a confidence from 0 to 100 that it is real and meets its point
 ## Output
 
 1. **Verdict**: `changes required` with a blocking finding, else `ready`.
-2. **Blocking findings**, most serious first: `file:line`, the defect, the scenario where it breaks, the point it meets, the confidence, and whether it has **one right answer** (the fix is obvious) or **needs judgment** (a choice the human makes).
+2. **Blocking findings**, most serious first: `file:line`, the defect, the scenario where it breaks, the point it meets, the confidence, the evidence, and whether it has **one right answer** (the fix is obvious) or **needs judgment** (a choice the human makes).
 3. **Suggestions**: at most five, one line each.
 4. **Backlog candidates**: defects the change did not introduce, and suggestions worth a task of their own, one line each.
+
+   Each line of 3 and 4 gives `file:line`, whether it is a defect, a feature, a study or a cleanup (a refactor, a test more, a wording: nothing is wrong today), the evidence, whether the range changes those lines, and, for a defect, the work, data or money it loses and how, or the vector of a security defect, or `no loss`.
 5. **Left out**: the count of findings under 80, by point.
 6. **Not verified**, short: each suspicion, and what would settle it.
 
