@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-diffs-and-digits
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: 066adea
 started: 2026-12-28T14:29:45Z
 verify_red_streak: 0
@@ -36,7 +36,12 @@ Backlog items the task works or removes, as the file writes them:
 
 ## Backlog candidates
 
+- The remaining comparisons without --ignore-submodules=none: git diff in commit.sh:75, :93 and branch.sh:230; git status --porcelain in commit.sh:50, branch.sh:120, integrate.sh:45, sync.sh:43, restart.sh:127. Read, not run. To check too: submodule.<name>.ignore = all with work_tree_hash's git add -A. Source: main agent and code-reviewer.
+
 ## Log
 
 - 2026-12-28T14:29:45Z opened on 066adea of main
 - 2026-12-28T14:30:40Z found: the same git diff without --ignore-submodules=none in commit.sh:75 and :93 (the phase after a commit) and branch.sh:230 (a spec's expiry), out of the confirmed scope: backlog candidate
+- 2026-12-28T14:33:59Z close-review-75c947a11ffa: .git/overload/kept/fix/scripts/submodule-diffs-and-digits/close-review-75c947a11ffa.md
+- 2026-12-28T14:33:59Z final review round 1 on 75c947a11ffa: 0 blocking
+- 2026-12-28T14:39:19Z checkpoint: go to merge and amend the merge's subject, keep the backlog candidate: "sì, procedi con il merge e aggiungi la voce al backlog"
