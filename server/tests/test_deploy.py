@@ -83,7 +83,8 @@ class DeployTest(unittest.TestCase):
         self.app = EnvApp(self.path("db.sqlite"), "")
         self.app.env_path = os.path.join(self.remote, "server", ".env")
         self.httpd = server.make_server(self.app, "127.0.0.1", 0)
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=self.httpd.serve_forever,
+                         kwargs={"poll_interval": 0.01}, daemon=True).start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
         self.env = {

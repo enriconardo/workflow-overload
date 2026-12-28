@@ -24,7 +24,8 @@ class ServerTest(unittest.TestCase):
                               clock=lambda: self.now, **self.limits)
         self.httpd = server.make_server(self.app, "127.0.0.1", 0)
         self.port = self.httpd.server_address[1]
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.httpd.serve_forever,
+                                       kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
 
     def tearDown(self):

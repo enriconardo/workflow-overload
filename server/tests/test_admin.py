@@ -29,7 +29,8 @@ class AdminTest(unittest.TestCase):
         self.app = server.App(os.path.join(self.dir.name, "db.sqlite"), TOKEN,
                               clock=lambda: self.now, **self.limits)
         self.httpd = server.make_server(self.app, "127.0.0.1", 0)
-        thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        thread = threading.Thread(target=self.httpd.serve_forever,
+                                  kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()
         self.port = self.httpd.server_address[1]
         url = "http://127.0.0.1:%d" % self.port

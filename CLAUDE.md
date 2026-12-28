@@ -59,7 +59,7 @@ claude plugin validate .
 
 CI runs them on every push. A change to a script starts with a test in `tests/scripts.test.sh` that fails without it; a change to `server/`, with one in `server/tests/`.
 
-The checks run directly in the dev container, with no wrapper. The config's `check` chains the CI's steps: the four commands above and the JSON check of `marketplace.json`, `plugin.json` and `hooks.json`.
+The checks run directly in the dev container, with no wrapper. The config's `check`, `tests/check.sh`, runs the CI's steps at the same time: the first four commands above and the JSON check of `marketplace.json`, `plugin.json` and `hooks.json`. A step added to the CI goes in it too.
 
 ## Branches and commits
 

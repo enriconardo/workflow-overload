@@ -184,7 +184,8 @@ class PacketTest(unittest.TestCase):
         self.app = server.App(os.path.join(self.dir.name, "db.sqlite"), TOKEN,
                               clock=lambda: NOW)
         self.httpd = server.make_server(self.app, "127.0.0.1", 0)
-        thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        thread = threading.Thread(target=self.httpd.serve_forever,
+                                  kwargs={"poll_interval": 0.01}, daemon=True)
         thread.start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
