@@ -48,7 +48,7 @@ $dirty"
 
 verified="$(verified_file)"
 [[ -f "$verified" && "$(cut -d' ' -f1 "$verified")" == "$(commit_tree_hash HEAD)" ]] ||
-  die "HEAD is not the tree the last green verify checked: run verify.sh first."
+  die "HEAD is not the tree the last green verify recorded: run verify.sh first."
 
 git show-ref --verify --quiet "refs/heads/$main" || die "no local '$main' to integrate into."
 main_from_upstream "$main"

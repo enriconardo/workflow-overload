@@ -237,6 +237,25 @@ test_verify_green_records_the_tree_and_red_does_not() {
   [[ ! -e "$(git rev-parse --git-path overload)/runs.log" ]] || fail "run log written"
 }
 
+# The clock of a container or a virtual machine steps: a verify must not take
+# its time from it.
+test_verify_times_itself_whatever_the_clock_does() {
+  local real
+  real="$(command -v date)"
+  mkdir -p "$WORK/bin"
+  echo 1000000 >"$WORK/clock"
+  # Each reading of the seconds is 100 before the last one.
+  cat >"$WORK/bin/date" <<SH
+#!/usr/bin/env bash
+[[ "\$*" == +%s ]] || exec "$real" "\$@"
+seconds=\$((\$(cat "$WORK/clock") - 100))
+echo "\$seconds" | tee "$WORK/clock"
+SH
+  chmod +x "$WORK/bin/date"
+  PATH="$WORK/bin:$PATH" verify_green
+  [[ "$out" =~ verify:\ green\ in\ [0-9]+s\  ]] || fail "$out"
+}
+
 test_verify_without_a_command_records_the_tree_unchecked() {
   set_config check ''
   git add -A && git commit -qm "chore(repo): no check"
@@ -308,7 +327,7 @@ test_journal_edits_do_not_invalidate_verify() {
 test_commit_needs_a_verified_tree_and_a_subject() {
   open_task
   echo "More." >>README.md
-  expect_fail "not the one the last green verify checked" bash "$SCRIPTS/commit.sh" "$(message 'docs(readme): say what it does')"
+  expect_fail "not the one the last green verify recorded" bash "$SCRIPTS/commit.sh" "$(message 'docs(readme): say what it does')"
   bash "$SCRIPTS/verify.sh" >/dev/null
   printf '# a comment\n\n' >"$WORK/no-subject.txt"
   expect_fail "no subject line" bash "$SCRIPTS/commit.sh" "$WORK/no-subject.txt"
@@ -316,7 +335,7 @@ test_commit_needs_a_verified_tree_and_a_subject() {
   [[ "$(bash "$SCRIPTS/commit.sh" "$(message 'Update README')")" == "committed "* ]] || fail "no commit"
   git show --name-only --format= HEAD | grep -qx .workflow/journal.md || fail "journal not committed"
   echo "Again." >>README.md
-  expect_fail "not the one the last green verify checked" bash "$SCRIPTS/commit.sh" "$(message 'docs(readme): again')"
+  expect_fail "not the one the last green verify recorded" bash "$SCRIPTS/commit.sh" "$(message 'docs(readme): again')"
 }
 
 test_commit_undoes_a_commit_whose_tree_a_pre_commit_hook_changed() {
@@ -788,6 +807,19 @@ test_verify_runs_check_when_any_other_file_changed() {
   expect_run $((n + 1)) "a source moved into .workflow/specs/"
 }
 
+test_verify_runs_check_when_a_submodule_moved_whatever_git_s_config_ignores() {
+  counted_check
+  git init -q module
+  git -C module commit -q --allow-empty -m "one"
+  git -c advice.addEmbeddedRepo=false add -A && git commit -qm "chore(repo): a submodule"
+  git config diff.ignoreSubmodules all
+  open_task
+  verify_green
+  expect_runs check 1 "first verify"
+  git -C module commit -q --allow-empty -m "two"
+  expect_run 2 "the submodule moved"
+}
+
 test_verify_runs_check_when_a_rules_file_among_the_workflow_files_changed() {
   counted_check
   set_config rules 'CLAUDE.md, .workflow/specs/, .workflow/inputs/x/style.md'
@@ -999,7 +1031,7 @@ test_integrate_refuses_an_unverified_head() {
   expect_fail "uncommitted changes" bash "$SCRIPTS/integrate.sh"
   git checkout -q README.md
   rm -f "$(git rev-parse --git-path overload)/verified"
-  expect_fail "not the tree the last green verify checked" bash "$SCRIPTS/integrate.sh"
+  expect_fail "not the tree the last green verify recorded" bash "$SCRIPTS/integrate.sh"
 }
 
 move_main() {
