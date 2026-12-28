@@ -36,7 +36,7 @@ test_run_counts_a_killed_test_as_failed() {
   harness_project
   # The test's parent is the job that would write its status.
   # shellcheck disable=SC2016 # the test's own code
-  printf 'test_killed() { kill -9 "$(ps -o ppid= -p "$BASHPID" | tr -d " ")"; }\n' >tests/b.test.sh
+  printf 'test_killed() { local me=$BASHPID; kill -9 "$(ps -o ppid= -p "$me" | tr -d " ")"; }\n' >tests/b.test.sh
   expect_fail "FAIL b.test.sh test_killed" bash tests/run.sh
 }
 

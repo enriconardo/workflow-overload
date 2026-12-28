@@ -13,7 +13,8 @@ TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export SCRIPTS="$TESTS_DIR/../plugins/overload/scripts"
 pattern="${1:-}"
 root="$(mktemp -d)"
-# Interrupted, the tests still running are stopped before their folder goes.
+# Interrupted, no new test starts and the jobs are stopped; a test under way
+# may outlive its job for the command it is running.
 cleanup() {
   local pids
   pids="$(jobs -p)"

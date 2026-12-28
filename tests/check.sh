@@ -52,8 +52,9 @@ part json json_files
 red=()
 for n in "${!names[@]}"; do
   if wait "${pids[n]}"; then
-    # The last line that says something: the count of a suite's tests.
-    echo "ok   ${names[n]}: $(grep -E '^Ran |passed,' "$logs/$n" | tail -n 1 || true)"
+    # With the count of a suite's tests, when the part prints one.
+    count="$(grep -E '^Ran |passed,' "$logs/$n" | tail -n 1 || true)"
+    echo "ok   ${names[n]}${count:+: $count}"
   else
     red+=("$n")
   fi

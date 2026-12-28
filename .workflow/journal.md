@@ -3,7 +3,7 @@
 branch: chore/repo/parallel-check
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 6a42e89
 started: 2026-12-28T10:15:40Z
 verify_red_streak: 0
@@ -32,6 +32,10 @@ The backlog item worked:
 
 ## Backlog candidates
 
+- `verify.sh`: no `check` on a tree already green. The close's `verify.sh --integrate` runs `check` again on the tree the commit's verify just checked (52 s, then 49 s in this task): with the tree equal to the last green one, only `check_integrate` is left to run. Source: the owner, on this task ("partono decisamente troppe volte").
+
 ## Log
 
 - 2026-12-28T10:15:40Z opened on 6a42e89 of main
+- 2026-12-28T10:46:00Z close-review-fc4abcaa281b: .git/overload/kept/chore/repo/parallel-check/close-review-fc4abcaa281b.md
+- 2026-12-28T10:46:00Z final review round 1 on fc4abcaa281b9315f8e0c698104e7fa0a2cdb57b: 1 blocking
