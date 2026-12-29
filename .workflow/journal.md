@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-moved-by-main
 tier: L
 command: build
-phase: close/review
+phase: close/write
 base: 7cf0bfb
 started: 2026-12-29T08:59:58Z
 verify_red_streak: 0
@@ -55,3 +55,5 @@ Build the approved spec .workflow/specs/2026-12-29-submodule-moved-by-main.md: i
 - 2026-12-29T10:25:33Z step review chunk 3 round 2 on e7b08b8e5196b37ad66469f65842ad9fbfc366d6: 0 findings
 - 2026-12-29T10:34:15Z close-review-ad62110cd3ce: .git/overload/kept/fix/scripts/submodule-moved-by-main/close-review-ad62110cd3ce.md
 - 2026-12-29T10:34:15Z final review round 1 on ad62110cd3ce6018b524c5f3a8eb44705dd86f01: 0 blocking
+- 2026-12-29T10:36:27Z small fixes: a93efb3
+- 2026-12-29T10:41:18Z checkpoint: the human's go, 'si': both backlog items kept, the resolved entry removed, the spec done, merge into local main and delete the branch, no push; no lessons
