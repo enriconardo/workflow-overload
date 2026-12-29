@@ -1197,6 +1197,549 @@ test_sync_and_integrate_bring_main_up_to_its_upstream() {
   [[ -f upstream.txt ]] || fail "the upstream's change not taken in"
 }
 
+# Main's submodule moves. real_submodule: a submodule, `module`, added on main
+# from the local repository $WORK/module-src and checked out; git's file
+# transport is allowed through the environment, to the scripts too.
+real_submodule() {
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+  git init -q "$WORK/module-src"
+  source_commit one >/dev/null
+  git submodule --quiet add "$WORK/module-src" module
+  git commit -qm "chore(repo): a submodule"
+}
+
+# source_commit <text>: a commit in the submodule's remote, its file.txt set
+# to the text; prints the commit.
+source_commit() {
+  echo "$1" >"$WORK/module-src/file.txt"
+  git -C "$WORK/module-src" add -A
+  git -C "$WORK/module-src" commit -qm "$1"
+  git -C "$WORK/module-src" rev-parse HEAD
+}
+
+# on_main <command...>: runs the command on main, commits the index it leaves,
+# and goes back to the task's branch. Never `git add -A` there: it would take
+# the checkout's commit.
+on_main() {
+  local branch
+  branch="$(git branch --show-current)"
+  git switch -q main
+  "$@"
+  git commit -qm "chore(repo): move main"
+  git switch -q "$branch"
+}
+
+# main_points <commit> [<path>]
+main_points() { git update-index --cacheinfo "160000,$1,${2:-module}"; }
+
+main_writes() {
+  echo "$2" >>"$1"
+  git add -- "$1"
+}
+
+main_rewrites_and_points() {
+  main_writes README.md "main line"
+  main_points "$1"
+}
+
+# main_adds <commit>: a second submodule, `vendored`, never cloned here.
+main_adds() {
+  git config -f .gitmodules submodule.vendored.path vendored
+  git config -f .gitmodules submodule.vendored.url "$WORK/module-src"
+  git add .gitmodules
+  git update-index --add --cacheinfo "160000,$1,vendored"
+}
+
+main_removes() {
+  git rm -q --cached module
+  git config -f .gitmodules --remove-section submodule.module
+  git add .gitmodules
+}
+
+submodule_task() {
+  real_submodule
+  open_task
+  verified_commit "more"
+}
+
+# ignore_submodule: `ignore = all` on `module` in .gitmodules, committed; before
+# the task opens.
+ignore_submodule() {
+  git config -f .gitmodules submodule.module.ignore all
+  git add .gitmodules && git commit -qm "chore(repo): ignore the submodule"
+}
+
+ignored_submodule_task() {
+  real_submodule
+  ignore_submodule
+  open_task
+  verified_commit "more"
+}
+
+# main_moves_it [unfetched]: main moves the submodule from $old to $new, a
+# commit the submodule has unless `unfetched`.
+main_moves_it() {
+  old="$(git -C module rev-parse HEAD)"
+  new="$(source_commit two)"
+  [[ "${1:-}" == unfetched ]] || git -C module fetch -q
+  on_main main_points "$new"
+}
+
+# moved_by_main [unfetched]: a task, then main_moves_it.
+moved_by_main() {
+  submodule_task
+  main_moves_it "$@"
+}
+
+# never_initialized: the submodule's folder empty, its repository gone.
+never_initialized() {
+  git submodule --quiet deinit -f -- module
+  rm -rf .git/modules/module
+}
+
+checkout_of() { git -C module rev-parse HEAD; }
+
+merging() { [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]]; }
+
+# sync_ok [--abort]: sync.sh succeeds; `out` is its output.
+sync_ok() {
+  out="$(bash "$SCRIPTS/sync.sh" "$@" 2>&1)" || fail "sync.sh $* failed: $out"
+}
+
+# sync_stops [--abort]: sync.sh fails; `out` is its output.
+sync_stops() {
+  if out="$(bash "$SCRIPTS/sync.sh" "$@" 2>&1)"; then fail "sync.sh $* did not stop: $out"; fi
+}
+
+commit_sync() {
+  bash "$SCRIPTS/verify.sh" >/dev/null || fail "verify.sh refused the sync"
+  bash "$SCRIPTS/commit.sh" "$(message "Merge branch 'main'")" >/dev/null || fail "commit.sh refused the sync"
+}
+
+# expect_unsettled <text>: commit.sh, then verify.sh, refuse with the text;
+# nothing committed, no verify recorded, nothing added to the red streak,
+# though the check would be red.
+expect_unsettled() {
+  local head verified
+  head="$(git rev-parse HEAD)"
+  verified="$(git rev-parse --git-path overload)/verified"
+  expect_fail "$1" bash "$SCRIPTS/commit.sh" "$(message "Merge branch 'main'")"
+  expect_eq "$(git rev-parse HEAD)" "$head" "nothing committed"
+  rm -f "$verified"
+  touch red
+  expect_fail "$1" bash "$SCRIPTS/verify.sh"
+  rm red
+  [[ ! -e "$verified" ]] || fail "the refused verify recorded a tree"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get verify_red_streak)" "0" "the red streak"
+}
+
+# takes_main_s_move, abort_gives_the_branch_s_back: after moved_by_main, with
+# and without submodule.recurse.
+takes_main_s_move() {
+  sync_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new" "the sync's commit"
+  bash "$SCRIPTS/integrate.sh" >/dev/null || fail "integrate.sh refused"
+  expect_eq "$(git rev-parse main:module)" "$new" "main after the integration"
+}
+
+abort_gives_the_branch_s_back() {
+  local base head
+  base="$(bash "$SCRIPTS/journal.sh" get base)"
+  head="$(git rev-parse HEAD)"
+  sync_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  sync_ok --abort
+  expect_eq "$(checkout_of)" "$old" "the checkout after the abort"
+  merging && fail "the merge is still there"
+  expect_eq "$(git rev-parse HEAD)" "$head"
+  expect_eq "$(git status --porcelain --ignore-submodules=none -- . ':(exclude).workflow')" "" "a clean status"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get base)" "$base" "the base put back"
+}
+
+test_sync_brings_a_submodule_main_moved_to_main_s_commit() {
+  moved_by_main
+  takes_main_s_move
+}
+
+test_sync_fetches_the_submodule_commit_main_moved_to() {
+  moved_by_main unfetched
+  git -C module cat-file -e "$new^{commit}" 2>/dev/null && fail "the commit is there already"
+  sync_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_stops_on_a_submodule_it_cannot_fetch_and_nothing_commits_it_stale() {
+  local update="git submodule update --checkout --recursive -- module"
+  real_submodule
+  git init -q --bare "$WORK/remote.git"
+  git remote add origin "$WORK/remote.git"
+  git push -q -u origin main
+  open_task
+  verified_commit "more"
+  new="$(source_commit two)"
+  git clone -q "$WORK/remote.git" "$WORK/other"
+  (cd "$WORK/other" && main_points "$new" && git commit -qm "chore(repo): upstream" && git push -q)
+  mv "$WORK/module-src" "$WORK/module-gone"
+  sync_stops
+  [[ "$out" == *"$update"* ]] || fail "no command: $out"
+  [[ "$out" == *"${new:0:7}"* ]] || fail "no commit: $out"
+  expect_eq "$(git rev-parse main)" "$(git rev-parse origin/main)" "main brought up"
+  merging || fail "no merge under way"
+  expect_unsettled "$update"
+  expect_fail "git add -- module" bash "$SCRIPTS/verify.sh"
+  mv "$WORK/module-gone" "$WORK/module-src"
+  git submodule --quiet update --checkout --recursive -- module
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_keeps_a_local_change_in_the_way_of_a_submodule_s_update() {
+  local error
+  moved_by_main
+  echo "local" >module/file.txt
+  sync_stops
+  [[ "$out" == *"git submodule update --checkout --recursive -- module"* ]] || fail "no command: $out"
+  [[ "$out" == *"${new:0:7}"* ]] || fail "no commit: $out"
+  error="$(git submodule update --checkout --recursive -- module 2>&1 | tail -n 1)" || true
+  [[ -n "$error" && "$out" == *"$error"* ]] || fail "git's last line '$error' is not in: $out"
+  expect_eq "$(cat module/file.txt)" "local" "the local change"
+  expect_eq "$(checkout_of)" "$old"
+  merging || fail "no merge under way"
+  # keeping the checkout's commit settles it
+  expect_unsettled "git add -- module"
+  git add -- module
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$old"
+}
+
+test_sync_keeps_a_submodule_the_task_alone_moved() {
+  real_submodule
+  open_task
+  new="$(source_commit two)"
+  git -C module fetch -q
+  git -C module checkout -q "$new"
+  verified_commit "more"
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+  on_main main_writes other.txt other
+  sync_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_updates_a_submodule_when_another_file_conflicts() {
+  real_submodule
+  open_task
+  verified_commit "branch line"
+  new="$(source_commit two)"
+  git -C module fetch -q
+  on_main main_rewrites_and_points "$new"
+  sync_stops
+  [[ "$out" == *"conflicts"*"README.md"*"sync.sh --abort"* ]] || fail "$out"
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  merging || fail "no merge under way"
+  echo "resolved" >README.md
+  git add README.md
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_records_main_s_pointer_of_a_submodule_without_a_checkout() {
+  real_submodule
+  never_initialized
+  open_task
+  verified_commit "more"
+  new="$(source_commit two)"
+  on_main main_points "$new"
+  sync_ok
+  expect_eq "$(grep -cF 'git submodule update --init -- module' <<<"$out")" "1" "one line names it: $out"
+  [[ ! -e module/.git && ! -e .git/modules/module && -z "$(ls -A module)" ]] || fail "something was cloned"
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_records_the_pointer_of_a_submodule_main_added() {
+  submodule_task
+  new="$(checkout_of)"
+  on_main main_adds "$new"
+  sync_ok
+  expect_eq "$(grep -cF 'git submodule update --init -- vendored' <<<"$out")" "1" "one line names it: $out"
+  [[ ! -e vendored/.git && ! -e .git/modules/vendored ]] || fail "something was cloned"
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:vendored)" "$new"
+}
+
+test_sync_takes_the_removal_of_a_submodule_without_a_checkout() {
+  real_submodule
+  never_initialized
+  open_task
+  verified_commit "more"
+  on_main main_removes
+  sync_ok
+  commit_sync
+  expect_eq "$(git ls-tree HEAD module)" "" "the pointer is gone"
+  [[ ! -e module ]] || fail "the folder is still there"
+}
+
+test_commit_takes_the_removal_of_a_submodule_without_a_checkout_whose_folder_stays() {
+  real_submodule
+  never_initialized
+  open_task
+  verified_commit "more"
+  git rm -q --cached module
+  [[ -d module ]] || fail "the folder is gone"
+  bash "$SCRIPTS/verify.sh" >/dev/null || fail "verify.sh refused"
+  bash "$SCRIPTS/commit.sh" "$(message 'chore(repo): drop the submodule')" >/dev/null || fail "commit.sh refused"
+  expect_eq "$(git ls-tree HEAD module)" "" "the pointer is gone"
+}
+
+# The update moves the submodule, then fails on the one nested in it, whose new
+# commit cannot be fetched: the checkout is at the pointer, and it still failed.
+test_sync_stops_when_a_submodule_nested_in_the_moved_one_cannot_be_updated() {
+  local update="git submodule update --checkout --recursive -- module"
+  local nested error
+  real_submodule
+  git init -q "$WORK/nested-src"
+  git -C "$WORK/nested-src" commit -q --allow-empty -m "one"
+  git -C "$WORK/module-src" submodule --quiet add "$WORK/nested-src" nested
+  git -C "$WORK/module-src" commit -qm "a nested submodule"
+  git -C module fetch -q
+  git -C module checkout -q "$(git -C "$WORK/module-src" rev-parse HEAD)"
+  git -C module submodule --quiet update --init
+  git add module && git commit -qm "chore(repo): a nested submodule"
+  open_task
+  verified_commit "more"
+  git -C "$WORK/nested-src" commit -q --allow-empty -m "two"
+  nested="$(git -C "$WORK/nested-src" rev-parse HEAD)"
+  git -C "$WORK/module-src" update-index --cacheinfo "160000,$nested,nested"
+  git -C "$WORK/module-src" commit -qm "move the nested submodule"
+  new="$(git -C "$WORK/module-src" rev-parse HEAD)"
+  git -C module fetch -q --no-recurse-submodules
+  mv "$WORK/nested-src" "$WORK/nested-gone"
+  on_main main_points "$new"
+  sync_stops
+  [[ "$out" == *"$update"* ]] || fail "no command: $out"
+  [[ "$out" == *"${new:0:7}"* ]] || fail "no commit: $out"
+  expect_eq "$(checkout_of)" "$new" "the submodule moved all the same"
+  error="$(git submodule update --checkout --recursive -- module 2>&1 | tail -n 1)" || true
+  [[ -n "$error" && "$out" == *"$error"* ]] || fail "git's last line '$error' is not in: $out"
+  merging || fail "no merge under way"
+}
+
+# A submodule .gitmodules does not name: git's update exits 0 and does nothing.
+test_sync_advises_a_checkout_for_a_submodule_git_s_config_does_not_register() {
+  local old advised refused words
+  hidden_submodule
+  open_task
+  verified_commit "more"
+  old="$(checkout_of)"
+  git -C module commit -q --allow-empty -m "two"
+  new="$(checkout_of)"
+  git -C module checkout -q "$old"
+  on_main main_points "$new"
+  sync_stops
+  advised="$(grep -o 'git -C module checkout [0-9a-f]*' <<<"$out" | head -n 1)" || true
+  [[ -n "$advised" ]] || fail "sync.sh advises no checkout: $out"
+  expect_eq "$(git -C module rev-parse "${advised##* }")" "$new" "sync.sh's commit"
+  merging || fail "no merge under way"
+  out="$(bash "$SCRIPTS/verify.sh" 2>&1)" && fail "verify.sh passed: $out"
+  refused="$(grep -o 'git -C module checkout [0-9a-f]*' <<<"$out" | head -n 1)" || true
+  [[ -n "$refused" ]] || fail "verify.sh advises no checkout: $out"
+  read -ra words <<<"$advised"
+  "${words[@]}" 2>/dev/null
+  bash "$SCRIPTS/verify.sh" >/dev/null || fail "verify.sh refused after sync.sh's command"
+  git -C module checkout -q "$old"
+  expect_fail "git -C module checkout" bash "$SCRIPTS/verify.sh"
+  read -ra words <<<"$refused"
+  "${words[@]}" 2>/dev/null
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_abort_brings_a_submodule_back_to_the_branch_s_commit() {
+  moved_by_main
+  abort_gives_the_branch_s_back
+}
+
+# abort_leaves_a_third_commit: after moved_by_main, with and without
+# submodule.recurse.
+abort_leaves_a_third_commit() {
+  local third head
+  third="$(source_commit three)"
+  git -C module fetch -q
+  head="$(git rev-parse HEAD)"
+  sync_ok
+  git -C module checkout -q "$third"
+  sync_ok --abort
+  # the word: "submodule" alone names nothing
+  grep -qw module <<<"$out" || fail "not named: $out"
+  expect_eq "$(checkout_of)" "$third" "the checkout left there"
+  merging && fail "the merge is still there"
+  expect_eq "$(git rev-parse HEAD)" "$head"
+}
+
+test_sync_abort_leaves_a_submodule_at_a_third_commit_and_names_it() {
+  moved_by_main
+  abort_leaves_a_third_commit
+}
+
+test_sync_abort_leaves_a_third_commit_with_submodule_recurse() {
+  moved_by_main
+  git config submodule.recurse true
+  abort_leaves_a_third_commit
+}
+
+test_sync_abort_names_the_folder_of_an_added_submodule_initialized_meanwhile() {
+  local head
+  submodule_task
+  head="$(git rev-parse HEAD)"
+  on_main main_adds "$(checkout_of)"
+  sync_ok
+  git submodule --quiet update --init -- vendored
+  sync_ok --abort
+  # by sync.sh itself: git's warning on the folder it leaves does not count
+  [[ "$(grep -v 'unable to rmdir' <<<"$out")" == *"vendored"* ]] || fail "not named: $out"
+  [[ -e vendored/.git ]] || fail "the folder was emptied"
+  merging && fail "the merge is still there"
+  expect_eq "$(git rev-parse HEAD)" "$head"
+}
+
+test_sync_abort_undoes_the_merge_when_a_submodule_cannot_go_back() {
+  local base head
+  moved_by_main
+  base="$(bash "$SCRIPTS/journal.sh" get base)"
+  head="$(git rev-parse HEAD)"
+  sync_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the sync"
+  echo "local" >module/file.txt
+  sync_stops --abort
+  [[ "$out" == *"git submodule update --checkout --recursive -- module"* ]] || fail "no command: $out"
+  [[ "$out" == *"${old:0:7}"* ]] || fail "no commit: $out"
+  merging && fail "the merge is still there"
+  expect_eq "$(git rev-parse HEAD)" "$head"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get base)" "$base" "the base put back"
+  expect_eq "$(cat module/file.txt)" "local" "the local change"
+}
+
+test_sync_takes_main_s_submodule_move_with_submodule_recurse() {
+  moved_by_main
+  git config submodule.recurse true
+  takes_main_s_move
+}
+
+test_sync_abort_brings_a_submodule_back_with_submodule_recurse() {
+  moved_by_main
+  git config submodule.recurse true
+  abort_gives_the_branch_s_back
+}
+
+test_commit_refuses_a_sync_that_dropped_a_submodule_still_checked_out() {
+  submodule_task
+  old="$(checkout_of)"
+  on_main main_writes other.txt other
+  sync_ok
+  git rm -q --cached module
+  expect_unsettled "git add -- module"
+  git add -- module
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$old"
+}
+
+test_sync_reports_a_failed_update_with_the_conflicts_on_other_files() {
+  real_submodule
+  open_task
+  verified_commit "branch line"
+  old="$(checkout_of)"
+  new="$(source_commit two)"
+  git -C module fetch -q
+  on_main main_rewrites_and_points "$new"
+  echo "local" >module/file.txt
+  sync_stops
+  [[ "$out" == *"conflicts"*"README.md"*"sync.sh --abort"* ]] || fail "no conflict list: $out"
+  [[ "$out" == *"git submodule update --checkout --recursive -- module"* ]] || fail "no command: $out"
+  [[ "$out" == *"${new:0:7}"* ]] || fail "no commit: $out"
+  expect_eq "$(checkout_of)" "$old"
+  expect_eq "$(cat module/file.txt)" "local" "the local change"
+  merging || fail "no merge under way"
+}
+
+test_sync_takes_main_s_move_of_a_submodule_gitmodules_ignores() {
+  ignored_submodule_task
+  main_moves_it
+  takes_main_s_move
+}
+
+test_sync_abort_brings_back_a_submodule_gitmodules_ignores() {
+  ignored_submodule_task
+  main_moves_it
+  abort_gives_the_branch_s_back
+}
+
+test_sync_refuses_a_stale_checkout_of_a_submodule_gitmodules_ignores() {
+  ignored_submodule_task
+  main_moves_it
+  echo "local" >module/file.txt
+  sync_stops
+  merging || fail "no merge under way"
+  expect_unsettled "git add -- module"
+  git -C module checkout -q -- file.txt
+  git submodule --quiet update --checkout --recursive -- module
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_sync_records_main_s_pointer_of_an_ignored_submodule_without_a_checkout() {
+  real_submodule
+  ignore_submodule
+  never_initialized
+  open_task
+  verified_commit "more"
+  new="$(source_commit two)"
+  on_main main_points "$new"
+  sync_ok
+  commit_sync
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+}
+
+test_commit_takes_a_submodule_staged_then_moved_again_with_no_sync() {
+  submodule_task
+  git -C module commit -q --allow-empty -m "two"
+  git add module
+  git -C module commit -q --allow-empty -m "three"
+  bash "$SCRIPTS/verify.sh" >/dev/null || fail "verify.sh refused"
+  bash "$SCRIPTS/commit.sh" "$(message 'chore(repo): move the submodule')" >/dev/null || fail "commit.sh refused"
+  expect_eq "$(git rev-parse HEAD:module)" "$(checkout_of)"
+}
+
+test_sync_abort_brings_back_a_submodule_in_a_subfolder() {
+  real_submodule
+  mkdir libs
+  git mv module libs/module
+  git commit -qm "chore(repo): the submodule in a subfolder"
+  open_task
+  verified_commit "more"
+  old="$(git -C libs/module rev-parse HEAD)"
+  new="$(source_commit two)"
+  git -C libs/module fetch -q
+  on_main main_points "$new" libs/module
+  sync_ok
+  expect_eq "$(git -C libs/module rev-parse HEAD)" "$new" "the checkout after the sync"
+  sync_ok --abort
+  expect_eq "$(git -C libs/module rev-parse HEAD)" "$old" "the checkout after the abort"
+  merging && fail "the merge is still there"
+  expect_eq "$(git status --porcelain --ignore-submodules=none -- . ':(exclude).workflow')" "" "a clean status"
+}
+
+test_sync_takes_main_s_move_of_a_submodule_set_to_no_update() {
+  moved_by_main
+  git config submodule.module.update none
+  takes_main_s_move
+}
+
 guard() {
   printf '{"tool_input":{"command":%s}}' "$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1")" |
     CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/guard.sh"

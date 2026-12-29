@@ -163,7 +163,9 @@ main_from_upstream() {
   local main="$1" remote old new
   remote="$(git config "branch.$main.remote" || true)"
   [[ -n "$remote" ]] || return 0
-  git fetch --quiet "$remote" || die "cannot fetch '$main' from '$remote': settle that, then run this again."
+  # Without the submodules: one whose remote is out of reach would fail the
+  # fetch with git's own error, before a script can say what to do.
+  git fetch --quiet --recurse-submodules=no "$remote" || die "cannot fetch '$main' from '$remote': settle that, then run this again."
   new="$(git rev-parse -q --verify "$main@{upstream}")" || return 0
   old="$(git rev-parse "refs/heads/$main")"
   [[ "$old" != "$new" ]] || return 0
@@ -197,10 +199,122 @@ stage_all() {
   done < <(git diff-files -z --no-renames --ignore-submodules=dirty -- "$@")
 }
 
+# A submodule's pointer is the commit a tree or the index holds for it (mode
+# 160000); its checkout, the commit its folder is at.
+
+# submodule_head <path>: the commit of its checkout; fails when it has none.
+# The .git is tested first: without one, git answers for the project itself.
+submodule_head() {
+  git rev-parse --resolve-git-dir "$1/.git" >/dev/null 2>&1 || return 1
+  git -C "$1" rev-parse -q --verify HEAD
+}
+
+# update_submodule <path> <commit>: brings the checkout to the commit, which
+# is the index's pointer. Never with --init or --force, and a checkout already
+# there is not touched. git exits 0 when it did nothing, so the checkout is
+# read again. A failure prints what to do and fails.
+update_submodule() {
+  local path="$1" commit="$2" output status=0 head quoted command error=""
+  [[ "$(submodule_head "$path")" != "$commit" ]] || return 0
+  output="$(git submodule update --checkout --recursive -- "$path" 2>&1)" || status=$?
+  head="$(submodule_head "$path")" || head=""
+  ((status != 0)) || [[ "$head" != "$commit" ]] || return 0
+  printf -v quoted '%q' "$path"
+  command="git submodule update --checkout --recursive -- $quoted"
+  # Exit 0 without a move: git's config does not register the submodule.
+  ((status != 0)) || command="git -C $quoted checkout $commit"
+  [[ "$status" == 0 || -z "$output" ]] || error="
+git: ${output##*$'\n'}"
+  printf "the submodule '%s' should be at %s and could not be brought there.%s\nOnce the cause is settled, run: %s\n" \
+    "$path" "$commit" "$error" "$command"
+  return 1
+}
+
+# unsettled_submodules: each submodule of a merge under way that a commit
+# would record unsettled, with how to settle it; nothing when there is none.
+unsettled_submodules() {
+  local entry path quoted mode commit stage old status head
+  local -a conflicted=()
+  local -A gitlink=() ours=() theirs=()
+  while IFS= read -r -d '' entry; do
+    path="${entry#*$'\t'}"
+    read -r mode commit stage <<<"${entry%%$'\t'*}"
+    [[ -n "${ours[$path]+x}" ]] || {
+      conflicted+=("$path")
+      ours["$path"]=""
+    }
+    [[ "$mode" == 160000 ]] || continue
+    gitlink["$path"]=1
+    [[ "$stage" != 2 ]] || ours["$path"]="$commit"
+    [[ "$stage" != 3 ]] || theirs["$path"]="$commit"
+  done < <(git ls-files -u -z)
+  for path in ${conflicted[@]+"${conflicted[@]}"}; do
+    [[ -n "${gitlink[$path]:-}" ]] || continue
+    printf -v quoted '%q' "$path"
+    printf "'%s' is in conflict: main's commit %s, the task's %s.\n" \
+      "$path" "${theirs[$path]:-removed}" "${ours[$path]:-removed}"
+    if [[ -z "${ours[$path]:-}" || -z "${theirs[$path]:-}" ]]; then
+      commit="${ours[$path]:-${theirs[$path]:-}}"
+      printf '  removed: git rm -- %s\n' "$quoted"
+      printf '  kept: git update-index --cacheinfo 160000,%s,%s, and its section in .gitmodules, put back if the merge dropped it\n' "$commit" "$quoted"
+    elif submodule_head "$path" >/dev/null; then
+      printf '  with X the commit chosen: git -C %s checkout X, then git add -- %s\n' "$quoted" "$quoted"
+    else
+      printf '  with X the commit chosen: git update-index --cacheinfo 160000,X,%s\n' "$quoted"
+    fi
+  done
+  while IFS= read -r -d '' entry && IFS= read -r -d '' path; do
+    read -r old mode _ commit status <<<"$entry"
+    [[ "$status" != U && ("$old" == :160000 || "$mode" == 160000) ]] || continue
+    head="$(submodule_head "$path")" || continue
+    printf -v quoted '%q' "$path"
+    if [[ "$mode" != 160000 ]]; then
+      printf "'%s' is removed, but its folder still has a checkout: empty the folder, keeping what you need from it, or keep the submodule with git add -- %s\n" \
+        "$path" "$quoted"
+    elif [[ "$head" != "$commit" ]]; then
+      printf "'%s' is to be committed at %s, but its checkout is at %s.\n" "$path" "$commit" "$head"
+      printf "  to take main's commit: git submodule update --checkout --recursive -- %s\n" "$quoted"
+      printf "  or, when git's config does not register the submodule: git -C %s checkout %s\n" "$quoted" "$commit"
+      printf "  to keep the checkout's commit instead of main's: git add -- %s\n" "$quoted"
+    fi
+  done < <(git diff-index --cached -z --no-renames --ignore-submodules=none HEAD)
+}
+
+# require_settled_submodules: on a task's branch with a merge under way, dies
+# when a submodule is not settled, so that a stop of sync.sh that nobody
+# settled cannot become a commit.
+require_settled_submodules() {
+  local branch found
+  branch="$(current_branch)"
+  [[ -f "$JOURNAL_FILE" && -n "$branch" && "$branch" != "$(cfg main)" ]] || return 0
+  [[ -f "$(git rev-parse --git-path MERGE_HEAD)" ]] || return 0
+  found="$(unsettled_submodules)"
+  [[ -z "$found" ]] || die "a submodule of the merge under way is not settled:
+$found"
+}
+
+# keep_unchecked_out_pointers <index>: in the index, a submodule without a
+# checkout whose folder exists takes the real index's pointer, or none, as
+# commit.sh stages it: a sync may have moved, added or removed it.
+keep_unchecked_out_pointers() {
+  local entry path old mode commit status
+  git rev-parse --verify --quiet HEAD >/dev/null || return 0
+  while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
+    read -r old mode _ commit status <<<"$entry"
+    [[ "$status" != U && ("$old" == :160000 || "$mode" == 160000) && -d "$path" ]] || continue
+    ! submodule_head "$path" >/dev/null || continue
+    if [[ "$mode" == 160000 ]]; then
+      GIT_INDEX_FILE="$1" git update-index --add --replace --cacheinfo "160000,$commit,$path"
+    else
+      GIT_INDEX_FILE="$1" git update-index --force-remove -- "$path"
+    fi
+  done 3< <(git diff-index --cached -z --no-renames --ignore-submodules=none HEAD)
+}
+
 # The tree of the working directory as a commit would record it, untracked
 # files included and ignored files left out, without the journal: updating
 # it never invalidates a verify. Built in an index of its own, so that the
-# real index stays as it is.
+# real index stays as it is, and is read for the submodules without a checkout.
 work_tree_hash() {
   local index
   index="$(mktemp)"
@@ -213,6 +327,7 @@ work_tree_hash() {
   else
     rm -f "$index"
   fi
+  keep_unchecked_out_pointers "$index"
   GIT_INDEX_FILE="$index" stage_all . >/dev/null 2>&1 || {
     rm -f "$index"
     die "git add failed while hashing the working tree."

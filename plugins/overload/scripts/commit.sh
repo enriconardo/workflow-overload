@@ -7,7 +7,8 @@ set -euo pipefail
 # separate runs of verify and of this script. The message is the model's,
 # written to the project's rules; the project's hooks judge it, and a commit
 # whose tree a pre-commit hook changed is undone. With a sync under way
-# (sync.sh), the commit is the merge's.
+# (sync.sh), the commit is the merge's, refused while a submodule is not
+# settled (lib.sh's unsettled_submodules).
 #
 #   commit.sh <message-file>
 #
@@ -34,6 +35,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 in_project
 require_config
 on_task_branch
+require_settled_submodules
 
 (($# == 1)) || {
   echo "Usage: commit.sh <message-file>" >&2
