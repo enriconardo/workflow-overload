@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-moved-by-main
 tier: L
 command: build
-phase: close/check
+phase: close/review
 base: 7cf0bfb
 started: 2026-12-29T08:59:58Z
 verify_red_streak: 0
@@ -23,7 +23,13 @@ Build the approved spec .workflow/specs/2026-12-29-submodule-moved-by-main.md: i
 
 ## Backlog candidates
 
-- `branch.sh` loses a submodule's work when the upstream puts a file at its path: git's own pull deletes the folder in silence, local changes and untracked files included, and the whole repository, local-only commits included, when its `.git` is a directory; the task then opens. Reproduced by chunk 3's step review, the local changes with a plain `git pull --ff-only` too: it was there before this task, and the spec does not say what to do. `sync.sh` refuses the same case before its merge. Not tried through `restart.sh`'s `switch --force`.
+- `branch.sh` loses a submodule's work when the upstream puts a file at its path: git's own pull deletes the folder in silence, local changes and untracked files included, and the whole repository, local-only commits included, when its `.git` is a directory; the task then opens. Reproduced by chunk 3's step review, the local changes with a plain `git pull --ff-only` too: it was there before this task, and the spec does not say what to do. `sync.sh` refuses the same case before its merge. `restart.sh`'s `switch --force` does the same and exits 0. Source: step review of chunk 3 and code-reviewer; evidence: reproduced; loses work.
+- fixed: lib.sh:238, the line on a submodule without a checkout said "main's commit is recorded" when it can be the task's (code-reviewer, reproduced).
+- dropped: sync.sh:53, `--abort` leaves, unnamed, a submodule the task renamed and main moved at main's commit (code-reviewer, reproduced; no loss).
+- dropped: lib.sh:277, a submodule the task moved and main replaced with a folder of files: the "kept" command records it at `module~HEAD` (code-reviewer, reproduced; no loss).
+- dropped: lib.sh:223, main moves a submodule and changes its URL: the failed update's message does not mention `git submodule sync` (code-reviewer, reproduced; no loss; what to advise is a choice).
+- dropped: README.md:224 does not say that opening a task now updates submodules and can refuse (code-reviewer, read; line outside the diff).
+- dropped: four one-line mutants no test catches: `--ignore-submodules=none` at branch.sh:174 and sync.sh:98, `:(literal)` at sync.sh:156, the `U` filter at lib.sh:294 (code-reviewer; test gap or equivalent code, not settled).
 
 - update of the entry *An intermittent red: `test_telemetry_end_sends_the_task_s_tokens`*, seen during this task: red once in chunk 3's verify and once in 5 runs alone, then 0 of 16 on main's 7cf0bfb and 0 of 16 on this tree. Both reds are its first assertion, the calls per phase: once every call counted in `close/checkpoint` instead of `s/implement`, once one call of `main` and the reviewer's missing. Both are consistent with a clock step between the calls and the phase's change; not proved.
 
@@ -47,3 +53,5 @@ Build the approved spec .workflow/specs/2026-12-29-submodule-moved-by-main.md: i
 - 2026-12-29T10:21:21Z step review chunk 3 round 1 on 0a8dabc847f208096c85a6775dcf34eca1006608: 2 findings
 - 2026-12-29T10:25:33Z chunk-3-review-e7b08b8e5196: .git/overload/kept/fix/scripts/submodule-moved-by-main/chunk-3-review-e7b08b8e5196.md
 - 2026-12-29T10:25:33Z step review chunk 3 round 2 on e7b08b8e5196b37ad66469f65842ad9fbfc366d6: 0 findings
+- 2026-12-29T10:34:15Z close-review-ad62110cd3ce: .git/overload/kept/fix/scripts/submodule-moved-by-main/close-review-ad62110cd3ce.md
+- 2026-12-29T10:34:15Z final review round 1 on ad62110cd3ce6018b524c5f3a8eb44705dd86f01: 0 blocking

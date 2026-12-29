@@ -235,7 +235,7 @@ git: ${output##*$'\n'}"
 name_without_checkout() {
   local quoted
   printf -v quoted '%q' "$1"
-  echo "the submodule '$1' has no checkout here, $(cfg main)'s commit is recorded: git submodule update --init -- $quoted gets it."
+  echo "the submodule '$1' has no checkout here, only its new commit is recorded: git submodule update --init -- $quoted gets it."
 }
 
 # submodule_conflicts: each submodule in conflict in the index, as
