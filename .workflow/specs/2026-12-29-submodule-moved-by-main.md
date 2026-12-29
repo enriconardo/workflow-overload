@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: fix/scripts/submodule-moved-by-main
 inputs: none
 depends_on: plugins/overload/scripts/lib.sh, plugins/overload/scripts/branch.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/verify.sh, plugins/overload/scripts/integrate.sh, plugins/overload/scripts/red-check.sh, plugins/overload/scripts/suite.sh, plugins/overload/scripts/status.sh, plugins/overload/scripts/journal.sh, plugins/overload/shared/close.md, plugins/overload/skills/task/phases/s-path.md, plugins/overload/skills/task/phases/l-plan.md, README.md, tests/helpers.sh, tests/scripts.test.sh, tests/plan.test.sh, .workflow/backlog.md
