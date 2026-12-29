@@ -3,7 +3,7 @@
 branch: refactor/scripts/red-check-chunk-files
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 3d379de
 started: 2026-12-29T17:02:21Z
 verify_red_streak: 0
@@ -30,8 +30,14 @@ Backlog item worked:
 
 ## Backlog candidates
 
+- fixed: a test name with a blank line stopped the chunk's later red checks (code-reviewer), 34ed39c
+- fixed: wording of red-check.sh's header (code-reviewer), 34ed39c
+- dropped: suite.sh record refuses a test path that holds a space, git status without -z (code-reviewer), reproduced on purpose, no loss
+
 ## Log
 
 - 2026-12-29T17:02:21Z opened on 3d379de of main
 - 2026-12-29T17:10:15Z close-review-8dbaa26c869e: .git/overload/kept/refactor/scripts/red-check-chunk-files/close-review-8dbaa26c869e.md
 - 2026-12-29T17:10:15Z final review round 1 on 8dbaa26c869e76da24f392f2e7841af801e71b0f: 0 blocking
+- 2026-12-29T17:11:44Z small fixes: 34ed39c
+- 2026-12-29T17:15:39Z checkpoint: go, "sì, procedi con il merge"
