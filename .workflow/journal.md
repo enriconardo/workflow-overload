@@ -3,7 +3,7 @@
 branch: docs/repo/chunk-verify-study
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 9ccbd69
 started: 2026-12-29T14:58:40Z
 verify_red_streak: 0
@@ -47,3 +47,5 @@ Backlog item worked, as the file writes it:
 - 2026-12-29T14:58:39Z opened on 9ccbd69 of main
 - 2026-12-29T15:09:46Z close-review-ba2646a: .git/overload/kept/docs/repo/chunk-verify-study/close-review-ba2646a.md
 - 2026-12-29T15:09:46Z final review round 1 on ba2646a: 0 blocking
+- 2026-12-29T15:11:06Z small fixes: 31518c7
+- 2026-12-29T16:01:06Z human at the checkpoint: "sì, fai il merge e aggiungi entrambi i candidati al backlog"
