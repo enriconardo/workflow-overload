@@ -13,12 +13,14 @@ set -euo pipefail
 #                     tests_glob and those of its integrate_tests_glob, the
 #                     tests `check` leaves out
 #   suite.sh files    the recorded test files, one per line
+#   suite.sh chunk    those of the chunk under way: the test files the newest
+#                     record on this HEAD changes; none without one
 #   suite.sh check    fails when a recorded file differs from its record,
 #                     or, while a record sits on HEAD, when a test file
 #                     outside it changed
 #   suite.sh diff     how each recorded file differs, for the reviewers
 #   suite.sh clear    removes the branch's records, the stubs' state and
-#                     the red check's green lists
+#                     the red check's green lists and old tests' names
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -82,6 +84,16 @@ record() {
   git diff --name-status --no-renames HEAD "$commit"
 }
 
+# The files of the newest record, when it was made on this HEAD: a full
+# snapshot of the chunk's test files, it leaves out those put back as HEAD
+# has them.
+chunk_files() {
+  local last
+  last="$(suite_refs "$branch" | tail -n 1)"
+  [[ -n "$last" && "$(git rev-parse "$last^")" == "$(git rev-parse HEAD)" ]] || return 0
+  git diff --name-only --no-renames HEAD "$last"
+}
+
 check() {
   local file ref changed=()
   while IFS=$'\t' read -r file ref; do
@@ -101,13 +113,12 @@ check() {
   fi
   # A record made on this HEAD means a test-first chunk is under way: its
   # tests come from the test-author only, so no other test file changes.
-  local last extra=()
-  last="$(suite_refs "$branch" | tail -n 1)"
-  [[ -n "$last" && "$(git rev-parse "$last^")" == "$(git rev-parse HEAD)" ]] || return 0
+  local extra=()
   local -A recorded=()
   while IFS= read -r file; do
     [[ -n "$file" ]] && recorded["$file"]=1
-  done < <(git diff --name-only --no-renames HEAD "$last")
+  done < <(chunk_files)
+  ((${#recorded[@]})) || return 0
   while IFS= read -r file; do
     [[ -n "$file" && -z "${recorded[$file]:-}" ]] && extra+=("$file")
   done < <(git status --porcelain --untracked-files=all --no-renames -- "${specs[@]}" | cut -c4-)
@@ -122,6 +133,7 @@ check() {
 case "${1:-}" in
   record) record ;;
   files) latest | cut -f1 ;;
+  chunk) chunk_files ;;
   check) check ;;
   diff)
     # Compared by content: an untracked file is invisible to git diff <ref>.
@@ -140,10 +152,10 @@ case "${1:-}" in
   clear)
     suite_refs "$branch" | while IFS= read -r ref; do git update-ref -d "$ref"; done
     git update-ref -d "refs/overload/base/$branch" 2>/dev/null || true
-    rm -rf -- "$(green_lists "$branch")"
+    rm -rf -- "$(green_lists "$branch")" "$(head_names_dir "$branch")"
     ;;
   *)
-    echo "Usage: suite.sh record | files | check | diff | clear" >&2
+    echo "Usage: suite.sh record | files | chunk | check | diff | clear" >&2
     exit 2
     ;;
 esac

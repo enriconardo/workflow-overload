@@ -287,6 +287,93 @@ test_red_check_judges_only_the_tests_new_to_a_file() {
   [[ "$(red_report)" == *"a.test.ts > old: red for the wrong reason, TypeError"* ]] || fail "old type: $(red_report)"
 }
 
+# A runner that adds the files of each run, on a line, to runs.log in the
+# state folder.
+logged_runner() {
+  fake_runner
+  # shellcheck disable=SC2016 # the runner's shell expands it
+  set_config run_tests 'echo {files} >>"$(git rev-parse --git-path overload)/runs.log"; python3 runner.py {files}'
+  git add -A && git commit -qm "chore(repo): runner logs its files"
+}
+
+# The red check's runs since the last call.
+runs() {
+  local log
+  log="$(git rev-parse --git-path overload)/runs.log"
+  [[ ! -f "$log" ]] || cat "$log"
+  rm -f "$log"
+}
+
+test_red_check_runs_only_the_chunk_s_files() {
+  logged_runner
+  open_l_task
+  write_test one.test.ts "case one pass"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/verify.sh" >/dev/null
+  bash "$SCRIPTS/commit.sh" "$(message 'feat(greet): one')" >/dev/null
+  runs >/dev/null
+  expect_fail "no suite recorded on this HEAD" bash "$SCRIPTS/red-check.sh"
+  write_test two.test.ts "case two assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  out="$(bash "$SCRIPTS/red-check.sh")"
+  [[ "$out" == *"valid red"* ]] || fail "$out"
+  expect_eq "$(runs)" "__tests__/two.test.ts"
+  expect_eq "$(bash "$SCRIPTS/suite.sh" files)" $'__tests__/one.test.ts\n__tests__/two.test.ts' "suite.sh files lists every chunk's"
+}
+
+test_red_check_keeps_the_old_names_from_a_valid_red() {
+  logged_runner
+  write_test a.test.ts "case old pass"
+  write_test b.test.ts "case older pass"
+  git add -A && git commit -qm "test(greet): existing tests"
+  open_l_task
+  a=__tests__/a.test.ts b=__tests__/b.test.ts
+  write_test a.test.ts "case old pass" "case new typeerror"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  if bash "$SCRIPTS/red-check.sh" >/dev/null 2>&1; then fail "a wrong red passed"; fi
+  expect_eq "$(runs)" "$a"$'\n'"$a" "a first check"
+  write_test a.test.ts "case old pass" "case new assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$a"$'\n'"$a" "nothing kept from a red that is not valid"
+  bash "$SCRIPTS/red-check.sh" --without-code >/dev/null
+  expect_eq "$(runs)" "$a" "the names kept"
+  [[ "$(red_report)" == *"a.test.ts > old: passes, already in HEAD"* ]] || fail "$(red_report)"
+  # a file the chunk changes only now gets its first run, alone
+  write_test b.test.ts "case older pass" "case newer assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$b"$'\n'"$a $b" "a file with no names kept"
+  [[ "$(red_report)" == *"a.test.ts > old: passes, already in HEAD"*"b.test.ts > older: passes, already in HEAD"* ]] || fail "$(red_report)"
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$a $b" "both kept"
+  # another HEAD has names of its own
+  git commit -q --allow-empty --no-verify -m "chore(repo): another HEAD"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$a $b"$'\n'"$a $b" "another HEAD"
+  bash "$SCRIPTS/suite.sh" clear
+  [[ ! -e "$(git rev-parse --git-path overload)/red-check-names/$(git branch --show-current)" ]] || fail "suite.sh clear left the names"
+}
+
+test_red_check_keeps_no_names_of_a_file_that_does_not_load_in_head() {
+  logged_runner
+  write_test a.test.ts "load"
+  write_test b.test.ts ""
+  write_test c.test.ts "case old pass"
+  git add -A && git commit -qm "test(greet): tests that do not load"
+  open_l_task
+  a=__tests__/a.test.ts b=__tests__/b.test.ts c=__tests__/c.test.ts
+  write_test a.test.ts "case x assert"
+  write_test b.test.ts "case y assert"
+  write_test c.test.ts "case old pass" "case z assert"
+  bash "$SCRIPTS/suite.sh" record >/dev/null
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$a $b $c"$'\n'"$a $b $c"
+  bash "$SCRIPTS/red-check.sh" >/dev/null
+  expect_eq "$(runs)" "$a $b"$'\n'"$a $b $c"
+}
+
 test_red_check_hands_new_green_tests_to_the_step_reviewer() {
   fake_runner
   open_l_task
@@ -381,15 +468,20 @@ test_red_check_without_code_runs_the_suite_against_the_stubs() {
 
 test_branch_clears_what_a_deleted_branch_of_its_name_left() {
   fake_runner
+  write_test old.test.ts "case old pass"
+  git add -A && git commit -qm "test(greet): an existing test"
   open_l_task
   write_test greet.test.ts "case a notimpl"
+  write_test old.test.ts "case old pass" "case b notimpl"
   bash "$SCRIPTS/suite.sh" record >/dev/null
   bash "$SCRIPTS/red-check.sh" >/dev/null
+  [[ -d .git/overload/red-check-names/feature/greet/default-name ]] || fail "no names kept"
+  git checkout -q HEAD -- __tests__/old.test.ts
   printf 'the map\n' >"$WORK/map.md"
   bash "$SCRIPTS/journal.sh" keep map "$WORK/map.md" >/dev/null
   # what must stay: the records of a branch whose name only starts the same
   git update-ref refs/overload/suite/feature/greet/default-name-2/1 HEAD
-  rm -r __tests__ .workflow/journal.md
+  rm -r __tests__/greet.test.ts .workflow/journal.md
   git switch -q main
   git branch -q -D feature/greet/default-name
   out="$(bash "$SCRIPTS/branch.sh" L feature/greet/default-name "$(intent)")"
@@ -397,6 +489,7 @@ test_branch_clears_what_a_deleted_branch_of_its_name_left() {
   expect_eq "$(git for-each-ref --format='%(refname)' refs/overload)" refs/overload/suite/feature/greet/default-name-2/1
   [[ ! -e .git/overload/kept/feature/greet/default-name ]] || fail "the kept map stayed"
   [[ ! -e .git/overload/red-check-green/feature/greet/default-name ]] || fail "the green lists stayed"
+  [[ ! -e .git/overload/red-check-names/feature/greet/default-name ]] || fail "the old tests' names stayed"
   write_test greet.test.ts "case a notimpl"
   [[ "$(bash "$SCRIPTS/suite.sh" record)" == *"Recorded suite 1 "* ]] || fail "the old suite's number goes on"
 }

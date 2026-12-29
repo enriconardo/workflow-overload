@@ -611,6 +611,18 @@ green_list() {
   printf '%s/%s.txt\n' "$(green_lists "$(current_branch)")" "$(git rev-parse HEAD)"
 }
 
+# head_names_dir <branch>: the folder of the names the red check keeps of the
+# tests HEAD has, for the later red checks of the same chunk.
+head_names_dir() {
+  printf '%s/red-check-names/%s\n' "$(state_dir)" "$1"
+}
+
+# The kept names of this branch and HEAD, `<test-file>\t<name>` per line: a
+# file with no line has none kept. The file is there after a valid red only.
+head_names() {
+  printf '%s/%s.txt\n' "$(head_names_dir "$(current_branch)")" "$(git rev-parse HEAD)"
+}
+
 # The config's `rules` entries, files and folders, one per line, trimmed.
 rules_entries() {
   local entry
@@ -792,14 +804,15 @@ item_records() {
 
 # clear_branch_records <branch>: removes what the scripts keep of a branch
 # outside its tree: the suite's records, the stubs' state, the kept files,
-# the green lists, the item it works. Fails when there was nothing.
+# the green lists, the old tests' names, the item it works. Fails when there
+# was nothing.
 clear_branch_records() {
   local ref path found=1
   while IFS= read -r ref; do
     git update-ref -d "$ref"
     found=0
   done < <(git for-each-ref --format='%(refname)' "refs/overload/suite/$1" "refs/overload/base/$1")
-  for path in "$(state_dir)/kept/$1" "$(green_lists "$1")" "$(item_records_dir)/$1"; do
+  for path in "$(state_dir)/kept/$1" "$(green_lists "$1")" "$(head_names_dir "$1")" "$(item_records_dir)/$1"; do
     [[ -e "$path" ]] || continue
     rm -rf -- "$path"
     found=0

@@ -2,7 +2,7 @@
 """Judges whether a run of the recorded suite is red for the right reason.
 
   junit.py --types "AssertionError, NotImplemented" [--existing <names-file>] [--green <file>] <output-file> <test-file>...
-  junit.py --list <output-file> <test-file>...
+  junit.py --list [--loaded <file>] <output-file> <test-file>...
   junit.py --types-found <output-file> <test-file>...
   junit.py --passes <output-file> <test-file>...
 
@@ -44,6 +44,10 @@ A testcase listed in --existing (lines `<test-file>\t<name>`, as --list
 prints them for a run of the files as they are in HEAD) was there before the
 chunk: it may pass, or fail by rule 3 when the chunk changes the behavior it
 tests.
+
+--loaded writes to a file the lines of --list for the test files whose list
+is complete, for the red check to keep: those with a testcase, no load error
+and no name that takes more than a line.
 
 --types-found judges nothing: it prints each testcase's outcome, the
 failure's type by rule 3, LOAD ERROR by rule 1, `skipped` or `passes`, and
@@ -360,6 +364,7 @@ def main():
     parser.add_argument("--green", help="a file for the new testcases that pass already, one per line")
     parser.add_argument("--report", help="a file for the line per testcase; stdout gets a summary")
     parser.add_argument("--list", action="store_true", help="print each testcase as <test-file>\\t<name>")
+    parser.add_argument("--loaded", help="with --list, a file for the lines of the test files that loaded")
     parser.add_argument("--types-found", action="store_true", help="print each testcase's failure type, judging nothing")
     parser.add_argument("--passes", action="store_true", help="judge a run that must be green")
     parser.add_argument("--key", default="run_tests", help="the config's key of the command that printed <output-file>")
@@ -393,9 +398,16 @@ def main():
         runs.append((text, own))
     try:
         if args.list:
+            loaded = []
             for f, cases in collect(runs, args.files).items():
-                for case in cases:
-                    print("%s\t%s" % (f, case.get("name") or ""))
+                lines = ["%s\t%s" % (f, case.get("name") or "") for case in cases]
+                for line in lines:
+                    print(line)
+                if not any(load_error(case, f) or "\n" in (case.get("name") or "") for case in cases):
+                    loaded += lines
+            if args.loaded:
+                with open(args.loaded, "w", encoding="utf-8") as handle:
+                    handle.write("".join(line + "\n" for line in loaded))
             return 0
         if args.types_found:
             for line in types_found(runs, args.files):

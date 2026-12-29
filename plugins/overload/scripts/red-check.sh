@@ -3,7 +3,9 @@ set -euo pipefail
 
 # Checks that the recorded suite fails for the right reason before any code
 # is written: every recorded test runs, and fails on an assertion or on a
-# stub's NotImplemented, not on an import or a load error (junit.py). Runs
+# stub's NotImplemented, not on an import or a load error (junit.py). The
+# suite is the chunk's, the newest record on this HEAD (suite.sh chunk): an
+# earlier chunk's file has no new test, and verify.sh runs it. Runs
 # the config's `run_tests`, its `{files}` replaced by the recorded test
 # files; the command prints JUnit XML. The files of `integrate_tests_glob`,
 # which `check` leaves out, run through `run_integrate_tests` instead, and
@@ -11,7 +13,10 @@ set -euo pipefail
 #
 # A recorded file that exists in HEAD holds tests from before the chunk,
 # which may pass. Their names come from a first run of those files as HEAD
-# has them, put in place for that run only.
+# has them, put in place for that run only. A valid red keeps them for the
+# chunk's later red checks (lib.sh's head_names), which then run only the files
+# with none kept: HEAD does not move within a chunk. Before a valid red, stubs
+# that do not load could hide some; a file that did not load has none kept.
 #
 #   red-check.sh                 the suite against the working tree
 #   red-check.sh --without-code  the suite against the source as it was when
@@ -67,8 +72,8 @@ if [[ -z "$(cfg run_tests)" && -z "$(cfg run_integrate_tests)" ]]; then
   red_done
 fi
 
-mapfile -t files < <(bash "$OVERLOAD_SCRIPTS/suite.sh" files)
-((${#files[@]})) || die "no suite recorded on this branch: the test-author records it with suite.sh record."
+mapfile -t files < <(bash "$OVERLOAD_SCRIPTS/suite.sh" chunk)
+((${#files[@]})) || die "no suite recorded on this HEAD: the test-author records the chunk's suite first, with suite.sh record."
 bash "$OVERLOAD_SCRIPTS/suite.sh" check
 
 # A test file the suite deletes has no test to run, and a runner given its
@@ -256,10 +261,22 @@ run_all() {
 state="$(state_dir)"
 output="$state/red-check-output.txt"
 existing="$state/red-check-existing.txt"
+loaded="$state/red-check-loaded.txt"
+names="$(head_names)"
 : >"$existing"
+: >"$loaded"
+
+declare -A has_names=()
+if [[ -f "$names" ]]; then
+  cp -- "$names" "$existing"
+  while IFS=$'\t' read -r file _; do
+    has_names["$file"]=1
+  done <"$names"
+fi
 
 old=()
 for file in "${files[@]}"; do
+  [[ -z "${has_names[$file]:-}" ]] || continue
   git cat-file -e "HEAD:$file" 2>/dev/null && old+=("$file")
 done
 if ((${#old[@]})); then
@@ -281,7 +298,7 @@ if ((${#old[@]})); then
   run_all "$state/red-check-head.txt" "$state/red-check-integrate-head.txt" "${old[@]}"
   restore
   trap restore_code EXIT
-  python3 "$OVERLOAD_SCRIPTS/junit.py" --list "${junit_runs[@]}" "${old[@]}" >"$existing" || true
+  python3 "$OVERLOAD_SCRIPTS/junit.py" --list --loaded "$loaded" "${junit_runs[@]}" "${old[@]}" >>"$existing" || true
 fi
 
 run_all "$output" "$state/red-check-integrate-output.txt" "${files[@]}"
@@ -294,6 +311,12 @@ green="$(green_list)"
 mkdir -p "$(dirname "$green")"
 python3 "$OVERLOAD_SCRIPTS/junit.py" --types "$(cfg red_types)" --existing "$existing" --green "$green" \
   --report "$state/red-check-report.txt" "${junit_runs[@]}" "${files[@]}" || status=$?
+if ((status == 0)) && [[ -s "$loaded" ]]; then
+  # the names of an earlier HEAD are of no use
+  [[ -f "$names" ]] || rm -rf -- "$(head_names_dir "$branch")"
+  mkdir -p "$(dirname "$names")"
+  cat "$loaded" >>"$names"
+fi
 if ((status == 0 && !without_code)); then
   git update-ref "$base_ref" "$(git commit-tree "$(source_tree)" -p HEAD -m "stubs state of $branch")"
 fi
