@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: fix/scripts/submodule-moved-by-main
 inputs: none
 depends_on: plugins/overload/scripts/lib.sh, plugins/overload/scripts/branch.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/verify.sh, plugins/overload/scripts/integrate.sh, plugins/overload/scripts/red-check.sh, plugins/overload/scripts/suite.sh, plugins/overload/scripts/status.sh, plugins/overload/scripts/journal.sh, plugins/overload/shared/close.md, plugins/overload/skills/task/phases/s-path.md, plugins/overload/skills/task/phases/l-plan.md, README.md, tests/helpers.sh, tests/scripts.test.sh, tests/plan.test.sh, .workflow/backlog.md
@@ -164,6 +164,6 @@ None.
 
 ## Chunks
 
-- [ ] 1. Take main's submodule moves in the sync, undo them on abort, and refuse to commit a stale checkout (test-first): plugins/overload/scripts/lib.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/verify.sh, plugins/overload/scripts/commit.sh, tests/scripts.test.sh, tests/helpers.sh; cases: 1, 2, 3, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23
-- [ ] 2. Settle submodules that both sides moved or removed (test-first): plugins/overload/scripts/sync.sh, plugins/overload/scripts/lib.sh, tests/scripts.test.sh, plugins/overload/shared/close.md, README.md (the close's step 1); cases: 6, 7, 8, 9, 14, 15, 16, 17, 18, 19
-- [ ] 3. Take main's submodule moves when branch.sh pulls and restart.sh recreates the branch (test-first): plugins/overload/scripts/branch.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/lib.sh, tests/scripts.test.sh, plugins/overload/skills/task/phases/s-path.md, plugins/overload/skills/task/phases/l-plan.md, README.md (the sentence on restart.sh's moved submodule); cases: 24, 25, 26, 27, 28, 29, 30, 31, 32
+- [x] 1. Take main's submodule moves in the sync, undo them on abort, and refuse to commit a stale checkout (test-first): plugins/overload/scripts/lib.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/verify.sh, plugins/overload/scripts/commit.sh, tests/scripts.test.sh, tests/helpers.sh; cases: 1, 2, 3, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23
+- [x] 2. Settle submodules that both sides moved or removed (test-first): plugins/overload/scripts/sync.sh, plugins/overload/scripts/lib.sh, tests/scripts.test.sh, plugins/overload/shared/close.md, README.md (the close's step 1); cases: 6, 7, 8, 9, 14, 15, 16, 17, 18, 19
+- [x] 3. Take main's submodule moves when branch.sh pulls and restart.sh recreates the branch (test-first): plugins/overload/scripts/branch.sh, plugins/overload/scripts/restart.sh, plugins/overload/scripts/lib.sh, tests/scripts.test.sh, plugins/overload/skills/task/phases/s-path.md, plugins/overload/skills/task/phases/l-plan.md, README.md (the sentence on restart.sh's moved submodule); cases: 24, 25, 26, 27, 28, 29, 30, 31, 32

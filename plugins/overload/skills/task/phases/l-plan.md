@@ -4,6 +4,8 @@ Produces a reviewed spec, split into chunks, that the human approves before any 
 
 ## 1. Spec — phase `l/spec`
 
+A line of the journal's log, "before the next commit, run …", that a restart left is settled first: run its command, once the cause is settled.
+
 You write it, because you hold the discussion with the human: an agent given a summary would lose the intent. Start from the explorer's map, which the spec reviewer and the splitter read too: if the brainstorming logged none, run the `overload:code-explorer` agent now, as `phases/brainstorm.md` says, and keep the file it saved: `journal.sh keep map <path>`. Write it at `.workflow/specs/<YYYY-MM-DD>-<description>.md`, or, with inputs (the journal's *Inputs*), at `.workflow/specs/<slug>.md`, named as their folder, and record its path: `journal.sh set spec <path>`. The inputs stay the source and the spec translates them: each point of an input becomes a behavior of *What* or a case of *Test cases*, or is named out of scope in *What*.
 
 ```

@@ -6,6 +6,9 @@ set -euo pipefail
 # changes no file: a run that changed one git does not ignore is red,
 # whatever its exit.
 #
+# On a task's branch with a merge under way, it refuses first while a
+# submodule is not settled (lib.sh's unsettled_submodules): no red, no verify.
+#
 #   verify.sh [--force] [--integrate] [--lines <n>]
 #
 # .git/overload/last-check holds the last run of `check` that was green and
@@ -75,6 +78,8 @@ while (($#)); do
     *) die "usage: verify.sh [--force] [--integrate] [--lines <n>]" ;;
   esac
 done
+
+require_settled_submodules
 
 command="$(cfg check)"
 slow=""
