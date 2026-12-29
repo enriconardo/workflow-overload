@@ -230,6 +230,14 @@ git: ${output##*$'\n'}"
   return 1
 }
 
+# name_without_checkout <path>: the line that names a submodule main moved or
+# added that has no checkout here; nothing is initialized.
+name_without_checkout() {
+  local quoted
+  printf -v quoted '%q' "$1"
+  echo "the submodule '$1' has no checkout here, $(cfg main)'s commit is recorded: git submodule update --init -- $quoted gets it."
+}
+
 # submodule_conflicts: each submodule in conflict in the index, as
 # `<main's commit> <the task's> <path>`, NUL-ended; `removed` stands for the
 # commit of the side that removed it.

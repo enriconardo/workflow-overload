@@ -46,6 +46,11 @@ set -euo pipefail
 # later session finds them. <slug> is the name of the spec that will use
 # them, or the task's. The explorer's map, when it ran, is kept for the
 # sessions to come, as `journal.sh keep map` does.
+# The pull of main moves a submodule's pointer and leaves its checkout: each
+# one the pull changed is updated, one without a checkout is named, and main
+# must then be as clean as before it. A failed update, or anything uncommitted,
+# the folder of a submodule main removed included, refuses the task, with main
+# brought up.
 # What a branch of the same name, deleted without integrate.sh, left in git's
 # refs and in the state folder is cleared, and said in one line.
 
@@ -119,10 +124,15 @@ current="$(current_branch)"
 git rev-parse -q --verify HEAD >/dev/null || die "'$main' has no commit yet: /overload:setup makes the first one."
 # A clean main, but for the first config that /overload:setup wrote and has
 # not committed yet: its first task is the one that commits it.
-dirty="$(uncommitted --untracked-files=all)"
-if ! git cat-file -e "HEAD:$CONFIG_FILE" 2>/dev/null; then
-  dirty="$(printf '%s\n' "$dirty" | grep -v -x -e "?? $CONFIG_FILE" -e "?? .workflow/backlog.md" || true)"
-fi
+main_changes() {
+  local found
+  found="$(uncommitted --untracked-files=all)"
+  if ! git cat-file -e "HEAD:$CONFIG_FILE" 2>/dev/null; then
+    found="$(printf '%s\n' "$found" | grep -v -x -e "?? $CONFIG_FILE" -e "?? .workflow/backlog.md" || true)"
+  fi
+  printf '%s\n' "$found"
+}
+dirty="$(main_changes)"
 [[ -z "$dirty" ]] || die "the working tree has uncommitted changes: a task starts from a clean $main."
 if git show-ref --verify --quiet "refs/heads/$branch"; then
   die "'$branch' exists already."
@@ -147,7 +157,33 @@ fi
 
 # A clone without an upstream is up to date by definition.
 if git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
-  git pull --ff-only --quiet
+  before="$(git rev-parse HEAD)"
+  # Without the submodules: one whose remote is out of reach would fail the
+  # pull with git's own error. They are updated below.
+  git pull --ff-only --quiet --recurse-submodules=no
+  failures="" removed=()
+  while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
+    read -r old mode _ commit _ <<<"$entry"
+    if [[ "$mode" != 160000 ]]; then
+      [[ "$old" != :160000 || ! -d "$path" ]] || removed+=("$path")
+    elif submodule_head "$path" >/dev/null; then
+      failure="$(update_submodule "$path" "$commit")" || failures+="$failure"$'\n'
+    else
+      name_without_checkout "$path"
+    fi
+  done 3< <(git diff-tree -r -z --no-renames --ignore-submodules=none "$before" HEAD)
+  dirty="$(main_changes)"
+  if [[ -n "$failures$dirty" ]]; then
+    left=""
+    for path in ${removed[@]+"${removed[@]}"}; do
+      left+="$main removed the submodule '$path', and its folder is still there: move it out of the project, keeping what you need from it; git no longer knows it as a submodule."
+      [[ ! -d "$path/.git" ]] || left+=" Its .git is a directory: the folder holds the submodule's whole repository, commits included."
+      left+=$'\n'
+    done
+    die "'$main' was brought up to its upstream, but the task is not opened:
+$failures$left${dirty:+the working tree has uncommitted changes, and a task starts from a clean $main:
+$dirty}"
+  fi
 fi
 
 # A build starts from the spec as main holds it: approved, with a chunk

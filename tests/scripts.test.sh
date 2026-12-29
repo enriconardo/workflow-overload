@@ -1497,11 +1497,9 @@ test_commit_takes_the_removal_of_a_submodule_without_a_checkout_whose_folder_sta
   expect_eq "$(git ls-tree HEAD module)" "" "the pointer is gone"
 }
 
-# The update moves the submodule, then fails on the one nested in it, whose new
-# commit cannot be fetched: the checkout is at the pointer, and it still failed.
-test_sync_stops_when_a_submodule_nested_in_the_moved_one_cannot_be_updated() {
-  local update="git submodule update --checkout --recursive -- module"
-  local nested error
+# nested_submodule: real_submodule's, with a submodule `nested` in it, checked
+# out, from $WORK/nested-src.
+nested_submodule() {
   real_submodule
   git init -q "$WORK/nested-src"
   git -C "$WORK/nested-src" commit -q --allow-empty -m "one"
@@ -1511,8 +1509,13 @@ test_sync_stops_when_a_submodule_nested_in_the_moved_one_cannot_be_updated() {
   git -C module checkout -q "$(git -C "$WORK/module-src" rev-parse HEAD)"
   git -C module submodule --quiet update --init
   git add module && git commit -qm "chore(repo): a nested submodule"
-  open_task
-  verified_commit "more"
+}
+
+# nested_move_is_lost: $new, a commit of the submodule, moves `nested`; the
+# submodule has $new, and the nested one's remote is gone before its own commit
+# is fetched.
+nested_move_is_lost() {
+  local nested
   git -C "$WORK/nested-src" commit -q --allow-empty -m "two"
   nested="$(git -C "$WORK/nested-src" rev-parse HEAD)"
   git -C "$WORK/module-src" update-index --cacheinfo "160000,$nested,nested"
@@ -1520,6 +1523,17 @@ test_sync_stops_when_a_submodule_nested_in_the_moved_one_cannot_be_updated() {
   new="$(git -C "$WORK/module-src" rev-parse HEAD)"
   git -C module fetch -q --no-recurse-submodules
   mv "$WORK/nested-src" "$WORK/nested-gone"
+}
+
+# The update moves the submodule, then fails on the one nested in it, whose new
+# commit cannot be fetched: the checkout is at the pointer, and it still failed.
+test_sync_stops_when_a_submodule_nested_in_the_moved_one_cannot_be_updated() {
+  local update="git submodule update --checkout --recursive -- module"
+  local error
+  nested_submodule
+  open_task
+  verified_commit "more"
+  nested_move_is_lost
   on_main main_points "$new"
   sync_stops
   [[ "$out" == *"$update"* ]] || fail "no command: $out"
@@ -2142,6 +2156,374 @@ test_sync_says_git_could_not_merge_a_main_that_shares_no_commit() {
   if merging; then fail "a merge is under way"; fi
   expect_eq "$(git rev-parse HEAD)" "$head" "HEAD"
   expect_eq "$(bash "$SCRIPTS/journal.sh" get base)" "$base" "the journal's base"
+}
+
+# Main's submodule moves in branch.sh's pull. upstream_repo: main tracks a bare
+# repository, $WORK/remote.git.
+upstream_repo() {
+  git init -q --bare "$WORK/remote.git"
+  git remote add origin "$WORK/remote.git"
+  git push -q -u origin main
+}
+
+# on_upstream <command...>: runs the command in another clone, commits the
+# index it leaves and pushes it.
+on_upstream() {
+  git clone -q "$WORK/remote.git" "$WORK/other"
+  (cd "$WORK/other" && "$@" && git commit -qm "chore(repo): upstream" && git push -q)
+}
+
+# upstream_moves_it: the upstream moves the submodule from $old to $new, a
+# commit the submodule lacks; main here is one commit behind.
+upstream_moves_it() {
+  real_submodule
+  upstream_repo
+  old="$(checkout_of)"
+  new="$(source_commit two)"
+  on_upstream main_points "$new"
+}
+
+expect_clean() {
+  expect_eq "$(git status --porcelain --ignore-submodules=none -- . ':(exclude).workflow')" "" "a clean status"
+}
+
+# branch_stops: branch.sh refuses with status 1, no branch, no journal, and main
+# brought up to the upstream; `out` is its output.
+branch_stops() {
+  local status=0
+  out="$(bash "$SCRIPTS/branch.sh" S docs/readme/describe-project "$(intent)" 2>&1)" || status=$?
+  expect_eq "$status" "1" "branch.sh's status: $out"
+  expect_eq "$(git branch --show-current)" main "$out"
+  if git rev-parse -q --verify refs/heads/docs/readme/describe-project >/dev/null; then fail "a branch: $out"; fi
+  [[ ! -e .workflow/journal.md ]] || fail "a journal: $out"
+  expect_eq "$(git rev-parse main)" "$(git -C "$WORK/remote.git" rev-parse main)" "main brought up"
+}
+
+test_branch_updates_a_submodule_the_upstream_moved() {
+  upstream_moves_it
+  git -C module cat-file -e "$new^{commit}" 2>/dev/null && fail "the commit is there already"
+  open_task || fail "branch.sh refused"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project
+  expect_eq "$(checkout_of)" "$new" "the checkout in the task"
+  expect_clean
+  verified_commit "more"
+  expect_eq "$(git rev-parse HEAD:module)" "$new" "the task's commit"
+}
+
+test_branch_updates_a_submodule_with_a_first_config_uncommitted() {
+  real_submodule
+  git rm -q --cached .workflow/config
+  git commit -qm "chore(repo): no config yet"
+  upstream_repo
+  new="$(source_commit two)"
+  on_upstream main_points "$new"
+  open_task || fail "branch.sh refused"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project
+  expect_eq "$(checkout_of)" "$new" "the checkout in the task"
+  [[ -f .workflow/config ]] || fail "the config is gone"
+}
+
+test_branch_stops_on_a_submodule_it_cannot_update_and_opens_once_updated() {
+  local update="git submodule update --checkout --recursive -- module"
+  upstream_moves_it
+  mv "$WORK/module-src" "$WORK/module-gone"
+  branch_stops
+  expect_out module "${new:0:7}" "$update"
+  expect_eq "$(checkout_of)" "$old"
+  mv "$WORK/module-gone" "$WORK/module-src"
+  git submodule --quiet update --checkout --recursive -- module
+  open_task || fail "branch.sh refused after the update"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project
+  expect_eq "$(checkout_of)" "$new"
+  expect_clean
+}
+
+# The update moves the submodule and leaves nothing uncommitted: its failure on
+# the nested one is what refuses.
+test_branch_refuses_a_failed_update_that_leaves_main_clean() {
+  nested_submodule
+  upstream_repo
+  nested_move_is_lost
+  on_upstream main_points "$new"
+  branch_stops
+  expect_out module "${new:0:7}" "git submodule update --checkout --recursive -- module"
+  expect_eq "$(checkout_of)" "$new" "the submodule moved all the same"
+  expect_eq "$(git status --porcelain --ignore-submodules=dirty -- . ':(exclude).workflow')" "" "main clean"
+}
+
+test_branch_refuses_the_folder_of_a_submodule_the_upstream_removed() {
+  real_submodule
+  upstream_repo
+  on_upstream main_removes
+  [[ -f module/.git ]] || fail "module/.git is not a file"
+  branch_stops
+  expect_out module
+  grep -qiE '\bmov(e|ing)\b.*\bout\b' <<<"$(tr '\n' ' ' <<<"$out")" || fail "not said to move it out: $out"
+  # deinit no longer knows it, and its repository is not in the folder
+  [[ "$out" != *"git submodule deinit -- module"* ]] || fail "deinit advised: $out"
+  if grep -qiE 'whole repository|\bcommits\b' <<<"$out"; then fail "a repository said to be in the folder: $out"; fi
+  [[ -f module/file.txt && -f module/.git ]] || fail "the folder was touched"
+  mv module "$WORK/module-kept"
+  open_task || fail "branch.sh refused once the folder is out"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project
+}
+
+test_branch_says_a_folder_left_by_a_removal_holds_the_whole_repository() {
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+  git init -q "$WORK/module-src"
+  source_commit one >/dev/null
+  git clone -q "$WORK/module-src" module
+  git submodule --quiet add "$WORK/module-src" module
+  git commit -qm "chore(repo): a submodule"
+  upstream_repo
+  on_upstream main_removes
+  [[ -d module/.git ]] || fail "module/.git is not a directory"
+  branch_stops
+  expect_out module
+  grep -qiw repository <<<"$out" || fail "the repository not named: $out"
+  grep -qiw commits <<<"$out" || fail "its commits not named: $out"
+  [[ -d module/.git && -f module/file.txt ]] || fail "the folder was touched"
+}
+
+upstream_moves_and_adds() {
+  main_points "$1"
+  main_adds "$1"
+}
+
+test_branch_names_a_submodule_without_a_checkout_the_upstream_moved_or_added() {
+  real_submodule
+  never_initialized
+  upstream_repo
+  new="$(source_commit two)"
+  on_upstream upstream_moves_and_adds "$new"
+  out="$(bash "$SCRIPTS/branch.sh" S docs/readme/describe-project "$(intent)" 2>&1)" || fail "branch.sh refused: $out"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project
+  expect_eq "$(grep -cF 'git submodule update --init -- module' <<<"$out")" "1" "one line names module: $out"
+  expect_eq "$(grep -cF 'git submodule update --init -- vendored' <<<"$out")" "1" "one line names vendored: $out"
+  [[ ! -e module/.git && ! -e .git/modules/module && ! -e vendored/.git && ! -e .git/modules/vendored ]] ||
+    fail "something was cloned"
+  verified_commit "more"
+  expect_eq "$(git rev-parse HEAD:module)" "$new"
+  expect_eq "$(git rev-parse HEAD:vendored)" "$new"
+}
+
+# Main's submodule moves in restart.sh. restart_ok: restart.sh succeeds and the
+# branch is main's again, tier L; `out` is its output.
+restart_ok() {
+  out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)" || fail "restart.sh failed: $out"
+  expect_eq "$(git branch --show-current)" docs/readme/describe-project "$out"
+  expect_eq "$(git rev-parse HEAD)" "$(git rev-parse main)" "the branch recreated: $out"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get tier)" L "$out"
+  if merging; then fail "a merge is under way: $out"; fi
+}
+
+expect_nothing_left() {
+  [[ "$out" != *"still in the working tree"* ]] || fail "printed as left: $out"
+}
+
+# expect_left <path>
+expect_left() {
+  [[ "$out" == *"still in the working tree"*"$1"* ]] || fail "$1 not printed as left: $out"
+}
+
+journal_log() { sed -n '/^## Log$/,$p' .workflow/journal.md; }
+
+expect_no_update_asked() {
+  [[ "$(journal_log)" != *"before the next commit"* ]] || fail "an update asked: $(journal_log)"
+}
+
+# expect_update_asked <commit>: the failed update of `module` is printed with
+# the commit, and logged as an instruction.
+expect_update_asked() {
+  local update="git submodule update --checkout --recursive -- module" line
+  expect_out "$update" "${1:0:7}"
+  line="$(journal_log | grep -F 'before the next commit, run')" || fail "no instruction logged: $(journal_log)"
+  [[ "$line" == *"$update"* ]] || fail "no command logged: $line"
+  [[ "$(journal_log)" == *"${1:0:7}"* ]] || fail "no commit ${1:0:7} logged: $(journal_log)"
+}
+
+test_restart_takes_main_s_move_of_a_submodule() {
+  moved_by_main
+  restart_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the restart"
+  expect_nothing_left
+  expect_clean
+  expect_no_update_asked
+}
+
+test_restart_takes_main_s_move_of_a_submodule_after_aborting_a_sync() {
+  moved_by_main
+  sync_ok
+  restart_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout after the restart"
+  expect_nothing_left
+  expect_clean
+  expect_no_update_asked
+}
+
+test_restart_drops_a_submodule_move_the_attempt_committed() {
+  real_submodule
+  open_task
+  old="$(checkout_of)"
+  ours="$(source_commit two)"
+  task_moves_it "$ours"
+  restart_ok
+  expect_eq "$(checkout_of)" "$old" "the checkout at main's commit"
+  expect_nothing_left
+  expect_clean
+  expect_no_update_asked
+}
+
+test_restart_takes_main_s_commit_over_a_move_the_attempt_committed() {
+  moved_apart
+  restart_ok
+  expect_eq "$(checkout_of)" "$theirs" "the checkout at main's commit"
+  expect_nothing_left
+  expect_clean
+  expect_no_update_asked
+}
+
+test_restart_leaves_a_submodule_the_attempt_moved_without_committing() {
+  local mine
+  moved_by_main
+  mine="$(source_commit mine)"
+  git -C module fetch -q
+  git -C module checkout -q "$mine"
+  restart_ok
+  expect_eq "$(checkout_of)" "$mine" "the checkout left there"
+  expect_left module
+  expect_no_update_asked
+}
+
+# submodule.recurse makes git's switch move a submodule's checkout by itself.
+test_restart_leaves_an_uncommitted_submodule_move_with_submodule_recurse() {
+  local mine
+  moved_by_main
+  mine="$(source_commit mine)"
+  git -C module fetch -q
+  git -C module checkout -q "$mine"
+  git config submodule.recurse true
+  restart_ok
+  expect_eq "$(checkout_of)" "$mine" "the checkout left there"
+  expect_left module
+  expect_no_update_asked
+}
+
+test_restart_downloads_nothing_for_a_submodule_without_a_checkout() {
+  real_submodule
+  never_initialized
+  open_task
+  verified_commit "more"
+  new="$(source_commit two)"
+  on_main main_points "$new"
+  restart_ok
+  [[ ! -e module/.git && ! -e .git/modules/module && -z "$(ls -A module)" ]] || fail "something was cloned"
+  expect_no_update_asked
+}
+
+test_restart_names_the_folder_of_a_submodule_main_removed() {
+  submodule_task
+  on_main main_removes
+  restart_ok
+  expect_left module
+  [[ -f module/file.txt ]] || fail "the folder was emptied"
+  expect_no_update_asked
+}
+
+test_restart_names_the_folder_of_a_submodule_the_attempt_added() {
+  submodule_task
+  git submodule --quiet add "$WORK/module-src" vendored
+  verified_commit "vendored"
+  expect_eq "$(git ls-tree HEAD vendored | awk '{ print $2 }')" commit "the attempt's submodule"
+  restart_ok
+  expect_left vendored
+  [[ -f vendored/file.txt ]] || fail "the folder was emptied"
+  expect_no_update_asked
+}
+
+test_restart_ends_when_a_submodule_cannot_be_updated_and_logs_the_command() {
+  moved_by_main unfetched
+  mv "$WORK/module-src" "$WORK/module-gone"
+  restart_ok
+  expect_eq "$(checkout_of)" "$old"
+  expect_update_asked "$new"
+}
+
+# In the C locale the path is quoted with its non-ASCII byte escaped and its
+# spaces bare, so the command itself holds `run: `.
+test_restart_logs_the_whole_command_for_a_path_that_holds_run() {
+  local path='run: my módule' prefix='git submodule update --checkout --recursive -- ' line printed named
+  real_submodule
+  git mv module "$path"
+  git commit -qm "chore(repo): rename the submodule's folder"
+  open_task
+  verified_commit "more"
+  new="$(source_commit two)"
+  on_main main_points "$new" "$path"
+  mv "$WORK/module-src" "$WORK/module-gone"
+  export LC_ALL=C
+  restart_ok
+  line="$(grep -F -m 1 -- "$prefix" <<<"$out")" || fail "no command: $out"
+  printed="${line#*"$prefix"}"
+  [[ "$printed" == *"run: "* ]] || fail "the command holds no bare 'run: ': $printed"
+  eval "named=$printed"
+  expect_eq "$named" "$path" "the path the printed command names"
+  [[ "$(journal_log)" == *"before the next commit, run $prefix$printed"* ]] ||
+    fail "the whole command is not logged: $(journal_log)"
+}
+
+# main_moves_again <commit>: main moves the submodule while a merge is under way
+# here, from a worktree of its own.
+main_moves_again() {
+  git worktree add -q "$WORK/main-tree" main
+  (cd "$WORK/main-tree" && main_points "$1" && git commit -qm "chore(repo): move main again")
+  git worktree remove --force "$WORK/main-tree"
+}
+
+# The local change is in the way of the abort's update, back to the attempt's
+# commit, and of the restart's, to main's.
+test_restart_ends_when_the_abort_cannot_bring_a_submodule_back() {
+  local third
+  moved_by_main
+  sync_ok
+  third="$(source_commit three)"
+  git -C module fetch -q
+  main_moves_again "$third"
+  echo "local" >module/file.txt
+  restart_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout left there"
+  expect_eq "$(cat module/file.txt)" "local" "the local change"
+  expect_update_asked "$third"
+  [[ "$out" != *"${old:0:7}"* ]] || fail "the attempt's commit printed: $out"
+  [[ "$(journal_log)" != *"${old:0:7}"* ]] || fail "the attempt's commit logged: $(journal_log)"
+}
+
+test_restart_passes_on_no_command_of_an_abort_when_the_checkout_is_at_main_s() {
+  moved_by_main
+  sync_ok
+  echo "local" >module/file.txt
+  restart_ok
+  expect_eq "$(checkout_of)" "$new" "the checkout at main's commit"
+  expect_eq "$(cat module/file.txt)" "local" "the local change"
+  [[ "$out" != *"${old:0:7}"* ]] || fail "the attempt's commit printed: $out"
+  [[ "$(journal_log)" != *"${old:0:7}"* ]] || fail "the attempt's commit logged: $(journal_log)"
+  expect_no_update_asked
+}
+
+# git refuses to undo a merge over an unstaged change to a file it brought.
+test_restart_stops_on_a_sync_it_cannot_undo() {
+  local head
+  open_task
+  verified_commit "more"
+  move_main other.txt theirs
+  bash "$SCRIPTS/sync.sh" >/dev/null
+  echo "edited" >other.txt
+  head="$(git rev-parse HEAD)"
+  if out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)"; then fail "restart.sh went on: $out"; fi
+  merging || fail "the merge is gone: $out"
+  expect_eq "$(git rev-parse HEAD)" "$head" "HEAD"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get tier)" S "$out"
+  expect_eq "$(cat other.txt)" edited
 }
 
 guard() {

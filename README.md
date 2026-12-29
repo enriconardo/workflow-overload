@@ -232,7 +232,7 @@ No spec, one reviewer, one checkpoint; the journal's intent stands in for the sp
 3. **Commit** with `commit.sh`, which refuses any tree but the verified one.
 4. **Close**, below.
 
-A task that turns out bigger goes to the L path on your go, and starts again from main: its code did not go through the L path's tests first, and the spec must come from the problem, not from a sketched solution. The main agent logs in the journal the facts the attempt found; `restart.sh` recreates the branch from main with that journal, as an L task at its spec, puts the uncommitted work in a stash (but for a moved submodule, which git does not stash: it stays in the working tree), and prints what it discarded: the attempt's commits stay reachable in `git reflog <branch>`, but the journal names none of it.
+A task that turns out bigger goes to the L path on your go, and starts again from main: its code did not go through the L path's tests first, and the spec must come from the problem, not from a sketched solution. The main agent logs in the journal the facts the attempt found; `restart.sh` recreates the branch from main with that journal, as an L task at its spec, puts the uncommitted work in a stash (but for a moved submodule, which git does not stash: one the attempt moved without committing stays in the working tree), brings to main's commit the submodules the attempt had committed or had not touched (an update that fails does not stop it: it is printed and logged, to run before the next commit), and prints what it discarded: the attempt's commits stay reachable in `git reflog <branch>`, but the journal names none of it.
 
 ### The L path: the spec
 

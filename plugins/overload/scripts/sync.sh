@@ -167,8 +167,7 @@ while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
   if submodule_head "$path" >/dev/null; then
     failure="$(update_submodule "$path" "$commit")" || failures+="$failure"$'\n'
   else
-    printf -v quoted '%q' "$path"
-    echo "the submodule '$path' has no checkout here, $main's commit is recorded: git submodule update --init -- $quoted gets it."
+    name_without_checkout "$path"
   fi
 done 3< <(git diff-index --cached -z --no-renames --ignore-submodules=none HEAD)
 

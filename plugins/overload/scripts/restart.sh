@@ -24,17 +24,22 @@ set -euo pipefail
 # `change`, and no longer the item, which the branch stops working.
 #
 # Without --plan:
-# Aborts a sync under way; puts the uncommitted work in a stash; recreates
+# Aborts a sync under way, going on when only a submodule could not be brought
+# back; puts the uncommitted work in a stash; recreates
 # the branch, same name, from main brought up to its upstream; puts back the
 # journal as tier L, phase l/spec, main as its base, no red streak, no open
 # findings (they speak of code that is gone), its candidates and its log
 # kept, the reason logged; puts back the inputs, and the first config and
 # backlog when main lacks them; drops the verified trees and the branch's
-# records, keeping the explorer's map and the plan's item it works. It
+# records, keeping the explorer's map and the plan's item it works. A
+# submodule whose checkout was at the pointer of the attempt's last commit, or
+# of the main whose sync was aborted, is brought to main's; one the attempt
+# moved without committing stays. An update that fails does not stop it: it is
+# printed, and logged as an instruction to run before the next commit. It
 # prints what it discarded: the commits, the attempt's tip, which `git
-# reflog <branch>` keeps, and the stash, and what git left out of it (a
-# submodule that moved). The journal names none of it, so that
-# the spec does not start from the attempt.
+# reflog <branch>` keeps, and the stash, and what is still in the working
+# tree (a submodule that moved, the folder of one removed). The journal names
+# none of the attempt, so that the spec does not start from it.
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -99,9 +104,17 @@ fi
 saved="$(mktemp -d)"
 trap 'rm -rf "$saved"' EXIT
 
-aborted=""
-if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-  bash "$OVERLOAD_SCRIPTS/sync.sh" --abort >/dev/null
+aborted="" theirs=""
+if theirs="$(git rev-parse -q --verify MERGE_HEAD)"; then
+  # Its failure to bring a submodule back is not passed on: the command names
+  # the attempt's commit, and the update below names main's. A merge it could
+  # not undo stops here.
+  if ! bash "$OVERLOAD_SCRIPTS/sync.sh" --abort >/dev/null 2>"$saved/abort-errors"; then
+    if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+      cat "$saved/abort-errors" >&2
+      exit 1
+    fi
+  fi
   aborted=1
 fi
 base="$(journal_get base)"
@@ -123,18 +136,37 @@ for file in ${keep[@]+"${keep[@]}"}; do
 done
 
 tip="$(git rev-parse --short HEAD)"
+attempt="$(git rev-parse HEAD)"
 commits="$(git log --oneline "$base..HEAD")"
-stash="" left=""
+stash=""
 if [[ -n "$(uncommitted -- . ":(exclude)$JOURNAL_FILE")" ]]; then
   stashed="$(git rev-parse -q --verify refs/stash || true)"
   git stash push --quiet --include-untracked -m "overload: the S attempt of $branch" -- . ":(exclude)$JOURNAL_FILE"
   # git stash leaves out a submodule that moved: with nothing else to stash
   # it makes none, and the last one is another's.
   [[ "$(git rev-parse -q --verify refs/stash || true)" == "$stashed" ]] || stash="$(git stash list -n 1 --format=%gd)"
-  left="$(uncommitted -- . ":(exclude)$JOURNAL_FILE")"
 fi
 
-git switch --quiet --force -C "$branch" "$main"
+# Without recursion, whatever git's config says: a move the attempt did not
+# commit stays.
+git -c submodule.recurse=false switch --quiet --force -C "$branch" "$main"
+
+# git leaves each submodule's checkout where it was.
+failures="" instructions=()
+while IFS= read -r -d '' -u 3 entry; do
+  path="${entry#*$'\t'}"
+  read -r mode commit _ <<<"${entry%%$'\t'*}"
+  [[ "$mode" == 160000 ]] || continue
+  head="$(submodule_head "$path")" || continue
+  [[ "$head" == "$(git rev-parse -q --verify "$attempt:$path" || true)" ||
+    (-n "$theirs" && "$head" == "$(git rev-parse -q --verify "$theirs:$path" || true)") ]] || continue
+  if ! failure="$(update_submodule "$path" "$commit")"; then
+    failures+="$failure"$'\n'
+    instructions+=("before the next commit, run ${failure##*Once the cause is settled, run: } (the submodule '$path' should be at $commit)")
+  fi
+done 3< <(git ls-files -s -z)
+# Before the inputs and the first config go back.
+left="$(uncommitted -- . ":(exclude)$JOURNAL_FILE")"
 
 mkdir -p "$(dirname "$JOURNAL_FILE")"
 awk '
@@ -149,6 +181,9 @@ journal set base "$(git rev-parse --short HEAD)"
 journal set verify_red_streak 0
 journal log "tier L: $reason"
 journal log "restarted from $(git rev-parse --short HEAD) of $main, without the S attempt's code"
+for instruction in ${instructions[@]+"${instructions[@]}"}; do
+  journal log "$instruction"
+done
 
 rm -f "$(verified_file)" "$(integrated_file)"
 bash "$OVERLOAD_SCRIPTS/suite.sh" clear
@@ -164,3 +199,4 @@ if [[ -n "$commits" ]]; then
 fi
 [[ -z "$stash" ]] || echo "The uncommitted work is in $stash."
 [[ -z "$left" ]] || printf 'Not stashed, still in the working tree:\n%s\n' "$left"
+[[ -z "$failures" ]] || printf 'Before the next commit:\n%s' "$failures"
