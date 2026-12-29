@@ -3,7 +3,7 @@
 branch: docs/repo/chunk-verify-study
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 9ccbd69
 started: 2026-12-29T14:58:40Z
 verify_red_streak: 0
@@ -39,9 +39,11 @@ Backlog item worked, as the file writes it:
 
 ## Backlog candidates
 
-- `verify.sh` runs twice the recorded tests that `check` runs: after `check`, or its skip, run only the recorded files of `integrate_tests_glob`. About 4.6% of a build's active time in the project measured, 11% in its slowest build; amends ADR 0004, and the setup must make sure the glob names every test `check` leaves out. Source: docs/studies/2026-12-29-chunk-verify.md, 2. and 6. (main agent, a feature).
+- `verify.sh` runs twice the recorded tests that `check` runs: after `check`, or its skip, run only the recorded files of `integrate_tests_glob`. About 4% of a build's active time in the project measured, 11% in its slowest build; amends ADR 0004, and the setup must make sure the glob names every test `check` leaves out; to settle, what then shows by name that a recorded test ran, on a chunk of tests only or a test added after the code. Source: docs/studies/2026-12-29-chunk-verify.md, 2. and 6. (main agent, a feature).
 - Study: the red check's time. About 4300 s in 153 runs in that project, 1749 s in run b06f3110; it runs a file that exists in HEAD twice. Source: the same study, recommendation 4 (main agent, a study).
 
 ## Log
 
 - 2026-12-29T14:58:39Z opened on 9ccbd69 of main
+- 2026-12-29T15:09:46Z close-review-ba2646a: .git/overload/kept/docs/repo/chunk-verify-study/close-review-ba2646a.md
+- 2026-12-29T15:09:46Z final review round 1 on ba2646a: 0 blocking

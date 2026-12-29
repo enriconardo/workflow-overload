@@ -2,14 +2,14 @@
 
 After each chunk's code, and again after each correction a review asks for, `verify.sh` runs the config's whole `check`, then every test file recorded on the branch. In one build of 10 chunks that took 3966 s in 32 runs. This study asks whether a chunk could be verified on its own tests and those of the files it changes, with the whole `check` left to `close/check`; what would then slip to the close, and what fixing it there would cost; and whether a correction that touches only tests needs more than those tests.
 
-In short: no. In 386 verifies the whole `check` never found a chunk that broke another area's tests, but moving it to the close saves at most 5.5% of a build's active time and gives up a green commit per chunk. Nearly the same time, 4.6%, goes to something that finds nothing: `verify.sh` runs the recorded tests a second time, right after a `check` that has just run them.
+In short: no. In 386 verifies the whole `check` never found a chunk that broke another area's tests, but moving it to the close saves about 6% of a build's active time and gives up a green commit per chunk. About 4% goes to something that finds nothing: `verify.sh` runs the recorded tests a second time, right after a `check` that has just run them.
 
 ## Sample and method
 
 - **Transcripts**: the Claude Code sessions, read locally and not committed. **Project A** is the one the runs come from, named here by nothing but numbers: 20 sessions with chunk verifies, 2026-11-25 to 2026-12-17, plugin 0.6.0 to 0.7.0. **Project B** is this repository: 7 sessions, 2026-12-09 to 2026-12-29, 0.7.0 and 0.8.0. The four run records the backlog entry cites match four of A's sessions by their verifies' seconds.
 - **A verify** is each result line of `verify.sh` in a chunk's phase, `--integrate` left out: 320 in A, 66 in B. Its kind comes from the agents that ran since the previous one: the **first** of a chunk; a **code correction** (the implementer ran again); a **test correction** (only the test-author did); the **tick** (nothing but the spec's `- [x]` changed, right before the commit); the one **after a red**.
 - **Active time**: a session's time from its first to its last event, without the gaps of over 5 minutes in which no tool ran.
-- **`check` against the recorded tests**: `verify.sh` prints one time for both. At a tick `check` answers almost wholly from A's build cache, so the tick's seconds stand for the recorded tests' in that chunk, and the rest of the chunk's other verifies for `check`. One verify could be compared: of its 303 s, `check` reported 135, which leaves about 165 for the recorded tests, against 154 s at that chunk's tick.
+- **`check` against the recorded tests**: `verify.sh` prints one time for both. At a tick `check` answers almost wholly from A's build cache, so the tick's seconds, less 2 for the cached `check` (the median of the 7 ticks that ran no recorded test), stand for the recorded tests' in that chunk, and the rest of the chunk's other verifies for `check`. One verify could be compared: of its 303 s, `check` reported 135, which leaves about 165 for the recorded tests, against 154 s at that chunk's tick.
 - **Reds**: all 15 read, with their output and how the main agent settled them.
 
 ## Findings
@@ -29,11 +29,11 @@ In A the chunk verifies take 10.5% of the active time, a median of 235 s a sessi
 
 B's seconds are mostly history. Its `check` took 205 to 321 s until it was made parallel on 2026-12-28, and takes 43 to 90 s since. The one build on 0.8.0 spent 510 s in 10 chunk verifies, 8% of its active time, and its three ticks 0 s.
 
-### 2. Nearly half of A's verify time runs the same tests twice
+### 2. About two fifths of A's verify time runs the same tests twice
 
-After a green `check`, `verify.sh` runs every test file recorded on the branch, those of the earlier chunks included, through `run_tests`. In A, `check` has just run the same files. The second run is about 4555 of the 9634 s, 47%. Without the three builds, in whole or in part, whose recorded files include end-to-end tests that `check` does leave out, 4196 s are certain repeats: 4.6% of the active time, and 1883 s, 11%, in b06f3110. There it grew from 19 s at chunk 1 to 154 s at chunk 7.
+After a green `check`, `verify.sh` runs every test file recorded on the branch, those of the earlier chunks included, through `run_tests`. In A, `check` has just run the same files. The second run is about 3970 of the 9634 s, 41%. Without the three builds, in whole or in part, whose recorded files include end-to-end tests that `check` does leave out, about 3650 s are repeats: 4.0% of the active time, and 1825 s, 11%, in b06f3110. There the tick grew from 19 s at chunk 1 to 154 s at chunk 7, and took about 100 s after it.
 
-- **0.8.0 does not remove it.** At a tick, `check` is now skipped, but the recorded tests still run (ADR 0004). A's ticks were already almost only that, so their 1575 s would stay.
+- **0.8.0 does not remove it.** At a tick, `check` is now skipped, but the recorded tests still run (ADR 0004). A's ticks were already almost only that, so most of their 1575 s would stay.
 - **It found nothing.** Three reds came from the recorded tests. Two were unstable tests, one of which had passed in `check` a few minutes before, in the same verify. The third was an end-to-end test, outside `check`.
 - **Its reason has moved.** It was added on 2026-11-17 for the tests `check` leaves out. Two days later `integrate_tests_glob` came to name exactly those, with a command of their own. The files outside that glob are, by the config's own definition, in `check`.
 
@@ -67,32 +67,34 @@ The tests alone still leave out the format, lint and types of the test file, whi
 
 ### 6. What each design would save
 
-In A, whose verifies can be split. Each figure but the first is an upper bound: it leaves out the time of the chunk's own tests, which would still run.
+In A, whose verifies can be split. All are estimates, with the error *Limits* gives. Those of **b.** and **c.** also leave out the time of the chunk's own tests, which would still run, so the real savings are smaller.
 
 | design | seconds | of the active time | median a session | in b06f3110 | what it loses |
 |---|---|---|---|---|---|
-| **a. No second run**: after `check`, only the recorded tests it leaves out | 4196 | 4.6% | 88 s | 1883 s, 11% | the per-test judgment of the recorded files `check` runs |
-| **b. `check` once a chunk**, before its commit; the chunk's tests until then; on top of a. | 1696 | 1.8% | 47 s | 879 s, 5% | the step review reads code whose types and format are unchecked |
-| **c. `check` only at the close**, on top of a. | 5057 | 5.5% | 137 s | 1982 s, 12% | green commits (4.) |
+| **a. No second run**: after `check`, only the recorded tests it leaves out | 3650 | 4.0% | 54 s | 1825 s, 11% | the per-test judgment of the recorded files `check` runs |
+| **b. `check` once a chunk**, before its commit; the chunk's tests until then; on top of a. | 1880 | 2.0% | 56 s | 899 s, 5% | the step review reads code whose types and format are unchecked |
+| **c. `check` only at the close**, on top of a. | 5440 | 5.9% | 158 s | 2020 s, 12% | green commits (4.) |
 
-- **a.** loses little: `check` is red when one of those tests fails, the red check has already shown that each ran, and `commit.sh` refuses a recorded file that changed. The one gap is a project with tests outside `check` that its `integrate_tests_glob` does not name: they would no longer run at each chunk.
-- **b.** gains only on chunks verified again before their tick, after a correction or a red: 71 of 111 in A. Keeping the whole `check` at the first verify too would leave a gain only on the 21 chunks verified again twice or more: 555 s, 0.6%.
+- **a.** loses little: `check` is red when one of those tests fails, and `commit.sh` refuses a recorded file that changed. Two gaps to settle in its design:
+  - the second run is what shows, by name, that a recorded test ran. The red check shows it too, but not for a chunk of tests only, nor always for a test added after the code;
+  - tests outside `check` that a project's `integrate_tests_glob` does not name would no longer run at each chunk.
+- **b.** gains only on chunks verified again before their tick, after a correction or a red: 71 of 111 in A. Keeping the whole `check` at the first verify too would leave a gain only on the 21 chunks verified again twice or more: about 610 s, 0.7%.
 - In B, **a.** saves nothing. **b.** would save at most 269 s of the 0.8.0 build, 4%, and needs a `run_tests`, which B lacks.
 
 Running `check` beside the step review, which works in a copy, would hide its time altogether. But load already causes most reds, and the reviewer's mutants would add to it.
 
 ## Recommendation
 
-1. **Do not leave the whole `check` to the close.** It saves about as much as **a.**, and pays with commits that may not build.
+1. **Do not leave the whole `check` to the close.** It saves little more than **a.**, and pays with commits that may not build.
 2. **Stop running twice the recorded tests that `check` runs.** `verify.sh` runs after `check`, or after its skip, only the recorded files of `integrate_tests_glob`. A tick then takes no time in a project without such files. The change touches `verify.sh` with its tests, ADR 0004, which says the recorded tests are never skipped, `l-chunk.md`, the README, and the setup, which must make sure the glob names every test `check` leaves out. It changes what a project sees, so it is likely an L.
-3. **Keep b. aside.** At most 2% in A and 4% in B do not pay for a second kind of verified tree. It is worth another look for a project whose `check` takes minutes even after **a.**
+3. **Keep b. aside.** About 2% in A and at most 4% in B do not pay for a second kind of verified tree. It is worth another look for a project whose `check` takes minutes even after **a.**
 4. **Look at the red check next.** In A it took about 4300 s in 153 runs, as much as the repeats of **a.**, and 1749 s in b06f3110. It runs a file that exists in `HEAD` twice, once as `HEAD` has it. This study measured it and did not look into it.
 5. **Unstable tests cost more than what `check` finds**: 9 of the 15 reds, each with a verify to run again and a cause to look for. That is for each project to fix; here, it is the backlog's *An intermittent red*.
 
 ## Limits
 
 - Two projects and one user. 386 verifies show that a break of another area's tests is rare here, not that it is rare in a project whose parts depend more on one another.
-- The split between `check` and the recorded tests is an estimate, compared with a measured one only once. A tick's seconds include a few of the cached `check`, and a cache makes A's `check` cheaper than it would be without.
+- The split between `check` and the recorded tests is an estimate, compared with a measured one only once. The 2 s taken off for the cached `check` are a median of 1 to 7: with none, **a.** saves 4.6% and **c.** 5.5%; with 3, 3.7% and 6.1%. The order of the designs does not change. The cache also makes A's `check` cheaper than it would be without.
 - The kinds come from which agents ran, not from the trees: a test correction in which the main agent also changed code would be miscounted.
 - The implementers' failures outside the chunk are those their output shows. Many commands kept only the last lines, so the five are a lower bound.
 - No design was tried: the savings of 6. are computed on past builds.
