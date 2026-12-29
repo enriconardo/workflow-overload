@@ -3,7 +3,7 @@
 branch: docs/repo/red-check-study
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 39414a1
 started: 2026-12-29T16:08:25Z
 verify_red_streak: 0
@@ -34,8 +34,8 @@ Backlog item worked: "**Study: the red check's time.** In the project measured `
 
 ## Backlog candidates
 
-- **The red check runs the chunk's files only, and keeps the old tests' names for the chunk.** `red-check.sh` takes its files from `suite.sh files`, every chunk's: the earlier chunks' unchanged files run twice at each red check. Run those of the records made on this HEAD, as `suite.sh check` tells them apart, and keep the names of HEAD's tests, by HEAD and file, for the chunk's later red checks. Saves about 40% of the red check's time, 1590 of 3940 s. Source: the study, recommendations 1 and 2 (main agent). A feature.
-- **No red check after a finding whose mutant showed the red.** `l-chunk.md` step 5: 58 such runs found no weak test and refused two good ones. About 710 s more. Lost: a control on a test the test-author loosens by mistake. Source: the study, recommendation 3 (main agent). A feature.
+- **The red check runs the chunk's files only, and keeps the old tests' names for the chunk.** `red-check.sh` takes its files from `suite.sh files`, every chunk's: the earlier chunks' unchanged files run twice at each red check. Run those of the records made on this HEAD, as `suite.sh check` tells them apart, and keep the names of HEAD's tests, by HEAD and file, from a valid red only, for the chunk's later red checks. Saves about 40% of the red check's time, 1590 of 3940 s. Source: the study, recommendations 1 and 2 (main agent). A feature.
+- **No red check after a finding whose mutant showed the red.** `l-chunk.md` step 5, and `review-rounds.md`, whose later step review gets the red check's list with the new tests marked: the list would stay the first red check's. 58 such runs found no weak test and refused two good ones. About 710 s more. Lost: the refreshed list (it grew in 8 runs, with no finding on a listed test) and a sight of the tests the test-author did not mean to change; the reviewer's mutants on every changed test cover both. Source: the study, recommendation 3 (main agent). A feature.
 
 ## Log
 
