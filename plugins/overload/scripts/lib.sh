@@ -230,18 +230,19 @@ git: ${output##*$'\n'}"
   return 1
 }
 
-# unsettled_submodules: each submodule of a merge under way that a commit
-# would record unsettled, with how to settle it; nothing when there is none.
-unsettled_submodules() {
-  local entry path quoted mode commit stage old status head
+# submodule_conflicts: each submodule in conflict in the index, as
+# `<main's commit> <the task's> <path>`, NUL-ended; `removed` stands for the
+# commit of the side that removed it.
+submodule_conflicts() {
+  local entry path mode commit stage
   local -a conflicted=()
-  local -A gitlink=() ours=() theirs=()
+  local -A seen=() gitlink=() ours=() theirs=()
   while IFS= read -r -d '' entry; do
     path="${entry#*$'\t'}"
     read -r mode commit stage <<<"${entry%%$'\t'*}"
-    [[ -n "${ours[$path]+x}" ]] || {
+    [[ -n "${seen[$path]:-}" ]] || {
       conflicted+=("$path")
-      ours["$path"]=""
+      seen["$path"]=1
     }
     [[ "$mode" == 160000 ]] || continue
     gitlink["$path"]=1
@@ -250,19 +251,36 @@ unsettled_submodules() {
   done < <(git ls-files -u -z)
   for path in ${conflicted[@]+"${conflicted[@]}"}; do
     [[ -n "${gitlink[$path]:-}" ]] || continue
-    printf -v quoted '%q' "$path"
-    printf "'%s' is in conflict: main's commit %s, the task's %s.\n" \
-      "$path" "${theirs[$path]:-removed}" "${ours[$path]:-removed}"
-    if [[ -z "${ours[$path]:-}" || -z "${theirs[$path]:-}" ]]; then
-      commit="${ours[$path]:-${theirs[$path]:-}}"
-      printf '  removed: git rm -- %s\n' "$quoted"
-      printf '  kept: git update-index --cacheinfo 160000,%s,%s, and its section in .gitmodules, put back if the merge dropped it\n' "$commit" "$quoted"
-    elif submodule_head "$path" >/dev/null; then
-      printf '  with X the commit chosen: git -C %s checkout X, then git add -- %s\n' "$quoted" "$quoted"
-    else
-      printf '  with X the commit chosen: git update-index --cacheinfo 160000,X,%s\n' "$quoted"
-    fi
+    printf '%s %s %s\0' "${theirs[$path]:-removed}" "${ours[$path]:-removed}" "$path"
   done
+}
+
+# submodule_choice <path> <main's commit> <the task's>: the conflict and the
+# commands that record a choice, as submodule_conflicts gives the commits.
+# Never git in the folder of one without a checkout: it would act on the project.
+submodule_choice() {
+  local path="$1" main_commit="$2" task_commit="$3" quoted kept
+  printf -v quoted '%q' "$path"
+  printf "'%s' is in conflict: main's commit %s, the task's %s.\n" "$path" "$main_commit" "$task_commit"
+  if [[ "$main_commit" == removed || "$task_commit" == removed ]]; then
+    kept="$main_commit"
+    [[ "$kept" != removed ]] || kept="$task_commit"
+    printf '  removed: git rm -- %s\n' "$quoted"
+    printf '  kept: git update-index --cacheinfo 160000,%s,%s, and its section in .gitmodules, put back if the merge dropped it\n' "$kept" "$quoted"
+  elif submodule_head "$path" >/dev/null; then
+    printf '  with X the commit chosen: git -C %s checkout X, then git add -- %s\n' "$quoted" "$quoted"
+  else
+    printf '  with X the commit chosen: git update-index --cacheinfo 160000,X,%s\n' "$quoted"
+  fi
+}
+
+# unsettled_submodules: each submodule of a merge under way that a commit
+# would record unsettled, with how to settle it; nothing when there is none.
+unsettled_submodules() {
+  local entry path quoted mode commit old status head theirs ours
+  while read -r -d '' theirs ours path; do
+    submodule_choice "$path" "$theirs" "$ours"
+  done < <(submodule_conflicts)
   while IFS= read -r -d '' entry && IFS= read -r -d '' path; do
     read -r old mode _ commit status <<<"$entry"
     [[ "$status" != U && ("$old" == :160000 || "$mode" == 160000) ]] || continue
