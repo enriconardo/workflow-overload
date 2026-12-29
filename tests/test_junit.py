@@ -230,6 +230,27 @@ def failing(kind, message):
     return '<failure message="%s" type="%s"/>' % (message, kind)
 
 
+class LoadedTest(unittest.TestCase):
+    """--list --loaded: the names the red check may keep, a line each."""
+
+    def test_only_files_whose_list_is_complete_and_fits_a_line_per_name(self):
+        suites = {"a.test.ts": case("one") + case("two"),
+                  "b.test.ts": case("three") + case("b.test.ts", failing("Error", "Cannot find module")),
+                  "c.test.ts": case("four") + case("five&#10;&#10;six"),
+                  "d.test.ts": ""}
+        xml = "<testsuites>%s</testsuites>" % "".join(
+            '<testsuite name="%s">%s</testsuite>' % item for item in suites.items())
+        with tempfile.TemporaryDirectory() as work:
+            output, loaded = os.path.join(work, "output.txt"), os.path.join(work, "loaded.txt")
+            with open(output, "w") as handle:
+                handle.write(xml)
+            argv = ["junit.py", "--list", "--loaded", loaded, output] + list(suites)
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(junit.main(), 0)
+            with open(loaded) as handle:
+                self.assertEqual(handle.read(), "a.test.ts\tone\na.test.ts\ttwo\n")
+
+
 class SummaryTest(unittest.TestCase):
     """What red-check.sh prints with --report: a summary for the main agent,
     the line per testcase in the report file."""

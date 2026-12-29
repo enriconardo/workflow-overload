@@ -14,7 +14,7 @@ set -euo pipefail
 # A recorded file that exists in HEAD holds tests from before the chunk,
 # which may pass. Their names come from a first run of those files as HEAD
 # has them, put in place for that run only. A valid red keeps them for the
-# chunk's later red checks (lib.sh's head_names), which run so only the files
+# chunk's later red checks (lib.sh's head_names), which then run only the files
 # with none kept: HEAD does not move within a chunk. Before a valid red, stubs
 # that do not load could hide some; a file that did not load has none kept.
 #

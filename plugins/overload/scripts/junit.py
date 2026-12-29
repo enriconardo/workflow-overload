@@ -46,8 +46,8 @@ chunk: it may pass, or fail by rule 3 when the chunk changes the behavior it
 tests.
 
 --loaded writes to a file the lines of --list for the test files whose list
-is complete, for the red check to keep: those with a testcase, and no load
-error.
+is complete, for the red check to keep: those with a testcase, no load error
+and no name that takes more than a line.
 
 --types-found judges nothing: it prints each testcase's outcome, the
 failure's type by rule 3, LOAD ERROR by rule 1, `skipped` or `passes`, and
@@ -403,7 +403,7 @@ def main():
                 lines = ["%s\t%s" % (f, case.get("name") or "") for case in cases]
                 for line in lines:
                     print(line)
-                if not any(load_error(case, f) for case in cases):
+                if not any(load_error(case, f) or "\n" in (case.get("name") or "") for case in cases):
                     loaded += lines
             if args.loaded:
                 with open(args.loaded, "w", encoding="utf-8") as handle:
