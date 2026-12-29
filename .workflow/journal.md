@@ -3,7 +3,7 @@
 branch: docs/repo/red-check-study
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 39414a1
 started: 2026-12-29T16:08:25Z
 verify_red_streak: 0
@@ -35,8 +35,18 @@ Backlog item worked: "**Study: the red check's time.** In the project measured `
 ## Backlog candidates
 
 - **The red check runs the chunk's files only, and keeps the old tests' names for the chunk.** `red-check.sh` takes its files from `suite.sh files`, every chunk's: the earlier chunks' unchanged files run twice at each red check. Run those of the records made on this HEAD, as `suite.sh check` tells them apart, and keep the names of HEAD's tests, by HEAD and file, from a valid red only, for the chunk's later red checks. Saves about 40% of the red check's time, 1590 of 3940 s. Source: the study, recommendations 1 and 2 (main agent). A feature.
-- **No red check after a finding whose mutant showed the red.** `l-chunk.md` step 5, and `review-rounds.md`, whose later step review gets the red check's list with the new tests marked: the list would stay the first red check's. 58 such runs found no weak test and refused two good ones. About 710 s more. Lost: the refreshed list (it grew in 8 runs, with no finding on a listed test) and a sight of the tests the test-author did not mean to change; the reviewer's mutants on every changed test cover both. Source: the study, recommendation 3 (main agent). A feature.
+- **No red check after a finding whose mutant showed the red.** `l-chunk.md` step 5, and `review-rounds.md`, whose later step review gets the red check's list with the new tests marked: the list would stay the first red check's. 58 such runs found no weak test and refused two good ones. About 710 s more. Lost: the refreshed list (it grew in 8 runs, with no finding on a listed test) and a sight of the tests the test-author did not mean to change; the reviewer's mutants on every changed test cover both, but for a test loosened through a shared helper. Source: the study, recommendation 3 (main agent). A feature.
+- **A second intermittent red: `test_defects_packet.Groups`.** Its `setUpClass` failed once in `tests/check.sh`: `git commit -m "touch the readme"` exited 1 right after the file was written and added, on a machine running two checks at once; green on the next run. Exit 1 with no error is git's "nothing to commit", which a clock that steps back could cause, as in *An intermittent red*: not proved. Source: main agent. Evidence: happened.
+- dropped: the study's line 67, a sentence out of place and type-level cases said to have no mutant (code-reviewer, read; found after the one round of small fixes).
+- dropped: the study's line 79, a test loosened through a shared helper is not a changed test (code-reviewer, read; found after the one round of small fixes).
 
 ## Log
 
 - 2026-12-29T16:08:25Z opened on 39414a1 of main
+- 2026-12-29T16:27:39Z close-review-0bb3eb8: .git/overload/kept/docs/repo/red-check-study/close-review-0bb3eb8.md
+- 2026-12-29T16:27:39Z final review round 1 on 0bb3eb8: 1 blocking
+- 2026-12-29T16:27:39Z small fixes: c5aeef5, in one commit with the blocking fix, since they touch the same section
+- 2026-12-29T16:27:39Z verify red once: my edit changed the tree while it ran, and two verifies overlapped; test_defects_packet.Groups setUpClass also failed in it, a git commit that exited 1; green right after on the next tree
+- 2026-12-29T16:28:13Z close-review-c5aeef5: .git/overload/kept/docs/repo/red-check-study/close-review-c5aeef5.md
+- 2026-12-29T16:28:13Z final review round 2 on c5aeef5: 0 blocking
+- 2026-12-29T16:30:29Z human at the checkpoint: 'sì, correggi le due righe, aggiungi i candidati e fai il merge'
