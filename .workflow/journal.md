@@ -3,7 +3,7 @@
 branch: fix/scripts/integrate-replaced-submodule
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 1dddd7d
 started: 2026-12-30T11:17:11Z
 verify_red_streak: 0
@@ -39,3 +39,5 @@ Backlog item worked, as the file writes it:
 - 2026-12-30T11:17:11Z opened on 1dddd7d of main
 - 2026-12-30T11:24:43Z close-review-edb068dd2152: .git/overload/kept/fix/scripts/integrate-replaced-submodule/close-review-edb068dd2152.md
 - 2026-12-30T11:24:43Z final review round 1 on edb068dd2152: 0 blocking
+- 2026-12-30T11:28:40Z small fixes: 691daa4
+- 2026-12-30T13:08:27Z checkpoint: go; "sì, procedi e aggiungi il candidato al backlog"
