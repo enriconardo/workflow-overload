@@ -3,7 +3,7 @@
 branch: fix/hooks/grep-glob-patterns
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 7c689c5
 started: 2026-12-30T13:15:42Z
 verify_red_streak: 0
@@ -38,3 +38,5 @@ Probed on Claude Code 2.1.332 and 2.1.358, Linux:
 ## Log
 
 - 2026-12-30T13:15:42Z opened on 7c689c5 of main
+- 2026-12-30T13:24:05Z close-review-f3bc79a6e77d: .git/overload/kept/fix/hooks/grep-glob-patterns/close-review-f3bc79a6e77d.md
+- 2026-12-30T13:24:05Z final review round 1 on f3bc79a6e77d2ed645d392be8d8a097c125a7b0b: 1 blocking

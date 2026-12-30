@@ -3373,6 +3373,7 @@ test_read_guard_splits_a_grep_glob_of_several_patterns() {
 test_read_guard_lets_the_last_matching_pattern_of_a_grep_glob_decide() {
   rg_project
   call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!a.py *.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.md !a.py *.py"}'
   call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.py !a.py"}'
 }
 
