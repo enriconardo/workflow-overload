@@ -3,7 +3,7 @@
 branch: feature/skill/build-plan-revisions-build
 tier: L
 command: build
-phase: close/write
+phase: close/integrate
 base: 1574631
 started: 2026-12-30T16:20:37Z
 verify_red_streak: 0

@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/skill/build-plan-revisions
 inputs: none
 depends_on: plugins/overload/scripts/integrate.sh, plugins/overload/scripts/spec.py, plugins/overload/scripts/lib.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/journal.sh, plugins/overload/scripts/telemetry.py, plugins/overload/shared/close.md, plugins/overload/shared/rules.md, plugins/overload/shared/escalate.md, plugins/overload/shared/resume.md, plugins/overload/shared/review-rounds.md, plugins/overload/skills/task/SKILL.md, plugins/overload/skills/task/phases/change.md, plugins/overload/skills/task/phases/plan.md, plugins/overload/skills/task/phases/l-plan.md, plugins/overload/skills/build/SKILL.md, plugins/overload/skills/build/phases/l-chunk.md, plugins/overload/agents/plan-reviewer.md, README.md, tests/plan.test.sh, tests/test_telemetry.py, tests/scripts.test.sh, .workflow/backlog.md
