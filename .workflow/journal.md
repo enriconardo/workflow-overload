@@ -3,7 +3,7 @@
 branch: feature/skill/build-plan-revisions-build
 tier: L
 command: build
-phase: close/check
+phase: close/review
 base: 1574631
 started: 2026-12-30T16:20:37Z
 verify_red_streak: 0
@@ -20,8 +20,13 @@ Build the approved spec .workflow/specs/2026-12-30-build-plan-revisions.md: its 
 
 ## Backlog candidates
 
-- `git diff --name-only` without `-z` quotes a non-ASCII path: integrate.sh:167 and :183 would wrongly refuse such a plan or draft (read, not run); with one, `verify.sh --integrate` sends a docs-only task to `close/review` instead of `close/write` (seen in four throwaway runs by chunk 1's third review, likely lib.sh:712). The same listing is in branch.sh, commit.sh, restart.sh, suite.sh, sync.sh and verify.sh, not tried. There before this task.
-- The guard that keeps the test-author from the source under change let through a `git diff ... --stat` that printed integrate.sh's diff (reported by the test-author on chunk 1, not reproduced).
+- The guard that keeps the test-author from the source under change let through a `git diff ... --stat`, `--stat` after the paths, that printed integrate.sh's whole diff (main agent, from the test-author's report on chunk 1; happened).
+- Already in the backlog, met again: `l-chunk.md`, missing cases reach the test-author without a mutant (chunk 1; the main agent made the mutant).
+- fixed: resume.md, a resumed checkpoint could send a reviewed revision back to its review (code-reviewer; read).
+- fixed: integrate.sh reads main's specs only when an item is removed (code-reviewer; read).
+- fixed: integrate.sh's header comment, its wrap (code-reviewer; read).
+- dropped: `git diff --name-only` without `-z` quotes a non-ASCII path (code-reviewer, step-reviewer; reproduced on purpose): integrate.sh:183 refuses a plan's draft named so, :167 an acceptance (read); `verify.sh --integrate` sends a docs-only task to `close/review`, likely lib.sh:712; the same listing in branch.sh, commit.sh, restart.sh, suite.sh, sync.sh, verify.sh, not tried. No loss.
+- dropped: README.md, *Escalation*, says every loop comes to the human at its third round, without the exception of `close/revision` (code-reviewer; read), on a line the task did not change.
 
 ## Log
 
@@ -47,3 +52,5 @@ Build the approved spec .workflow/specs/2026-12-30-build-plan-revisions.md: its 
 - 2026-12-30T17:13:28Z chunk 3 review round 1: all 4 findings accepted (S turned L with a revision uncommitted; the merge's own diff; the settled rule's exception; to discuss leaves the plan); to the implementer
 - 2026-12-30T17:18:15Z chunk-3-review-c8b115bf0812: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-3-review-c8b115bf0812.md
 - 2026-12-30T17:18:15Z step review chunk 3 round 2 on c8b115bf0812bd6f6acf69e485e0cc062a341249: 0 findings
+- 2026-12-30T17:21:33Z close-review-c10da6039: .git/overload/kept/feature/skill/build-plan-revisions-build/close-review-c10da6039.md
+- 2026-12-30T17:21:33Z final review round 1 on c10da60394d67a6d9d3803c2e54761072f7c971f: 0 blocking

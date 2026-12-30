@@ -18,18 +18,17 @@ set -euo pipefail
 # and may revise the others as `spec.py revision` allows: it ticks none,
 # changes none another branch works, and removes none whose spec main holds
 # approved. The task of an L item's spec, whose build ticks it, changes no
-# other item. An acceptance (/overload:build <plan>) leaves every step of the plan
-# with its outcome, passed or failed, and the plan done when every step
-# passed, approved otherwise; it changes no item, and every item is ticked,
-# a revision merged meanwhile included; it changes no spec, and no plan but
-# its own. A change of a decision main holds (the journal's `change`) changes
+# other item. An acceptance (/overload:build <plan>) leaves every step of the
+# plan with its outcome, passed or failed, and the plan done when every step
+# passed, approved otherwise; it changes no item, and every item is ticked, a
+# revision merged meanwhile included; it changes no spec, and no plan but its
+# own. A change of a decision main holds (the journal's `change`) changes
 # that plan or spec as its tier allows: a revision (P) changes no item
 # ticked, ticks none, one it adds included, changes none a branch works, and
-# may bring its
-# draft; a drop (D) leaves the document dropped with its reason and its
-# plan's items as they are; a revision waits while the plan's acceptance is
-# open on a branch. Either drops, with its reason, the approved spec of
-# each item it removes or drops, and changes no other spec or plan. A
+# may bring its draft; a drop (D) leaves the document dropped with its reason
+# and its plan's items as they are; a revision waits while the plan's
+# acceptance is open on a branch. Either drops, with its reason, the approved
+# spec of each item it removes or drops, and changes no other spec or plan. A
 # submodule the task put where main has something else is refused while it
 # has a checkout here, which the switch to main would delete. A refusal
 # leaves main as it was.
@@ -203,7 +202,6 @@ $items"
       [[ "$state" != "done" ]] || die "item $item of $plan is ticked: the build of its spec ticks it."
     else
       # The task ends its item: what it revises of the others.
-      approved="$(main_approved_specs "$plan")" || die "cannot read the specs of $main."
       while IFS=$'\t' read -r n kind; do
         [[ -n "$n" && "$n" != "$item" ]] || continue
         ! ticks_item "$n" "$kind" ||
@@ -213,6 +211,7 @@ $items"
           die "item $n of $plan is open on branch $other_branch: a revision changes no item a task works."
         fi
         [[ "$kind" == removed ]] || continue
+        approved="$(main_approved_specs "$plan")" || die "cannot read the specs of $main."
         spec_path="$(awk -F'\t' -v n="$n" '$1 == n { print $2; exit }' <<<"$approved")"
         [[ -z "$spec_path" ]] ||
           die "item $n of $plan goes, and main holds its spec $spec_path approved: a task of its own removes it, /overload:task $plan."

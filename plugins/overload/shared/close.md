@@ -46,7 +46,7 @@ Write the proposals to a file outside the repository, one per lesson: its text a
 
 ## 4. Summary and checkpoint — phase `close/checkpoint`
 
-A task that ends an item of the plan, with a revision to write, goes through *The plan's revisions*, below, before this message.
+A task that ends an item of the plan, with a revision to write, goes through *The plan's revisions*, below, before this message. A revision the log shows reviewed, still uncommitted in the plan (a session resumed here), goes straight to the message.
 
 One message to the human:
 
