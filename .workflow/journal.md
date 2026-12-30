@@ -3,7 +3,7 @@
 branch: feature/skill/build-plan-revisions-build
 tier: L
 command: build
-phase: l/chunk-2/test
+phase: l/chunk-3/implement
 base: 1574631
 started: 2026-12-30T16:20:37Z
 verify_red_streak: 0
@@ -38,3 +38,6 @@ Build the approved spec .workflow/specs/2026-12-30-build-plan-revisions.md: its 
 - 2026-12-30T16:54:04Z chunk 1 round 2: tests recorded (suite 5), 2 red on the listing; test_integrate_a_revision_task_drops_a_removed_item_s_spec_at_a_non_ascii_path passes already; to the implementer
 - 2026-12-30T17:00:45Z chunk-1-review-680ab3ee4971: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-1-review-680ab3ee4971.md
 - 2026-12-30T17:00:45Z step review chunk 1 round 3 on 680ab3ee4971f179bf9ae6adf19bedd7a4b73fb7: 0 findings
+- 2026-12-30T17:01:21Z chunk 2: red check skipped, no run_tests; the test-author ran the module: 1 red on its assertion, none of the new passes already
+- 2026-12-30T17:05:19Z chunk-2-review-6f960e0ee628: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-2-review-6f960e0ee628.md
+- 2026-12-30T17:05:19Z step review chunk 2 round 1 on 6f960e0ee62825e6f775319180da334c5b8cf2ce: 0 findings

@@ -276,12 +276,13 @@ def phases(spans):
 
 
 def checkpoints(entered):
-    """After a checkpoint: a close/ phase is the go, any other a change."""
+    """After a checkpoint: a close/ phase is the go; close/revision, where a
+    plan revision goes back, and any other phase are a change."""
     go, changes, back = 0, 0, []
     for before, after in zip(entered, entered[1:]):
         if not before.endswith("/checkpoint") or after == before:
             continue
-        if after.startswith("close/") and after != "close/checkpoint":
+        if after.startswith("close/") and after not in ("close/checkpoint", "close/revision"):
             go += 1
         else:
             changes += 1
