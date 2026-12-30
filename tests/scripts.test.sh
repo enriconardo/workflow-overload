@@ -3357,6 +3357,114 @@ test_read_guard_expands_every_brace_group_of_a_grep_glob() {
   call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src,lib}/*.{py,md}"}'
 }
 
+# Claude Code's Grep splits `glob` on whitespace and on the commas outside
+# braces, each part a --glob of ripgrep, the last that matches deciding
+# (docs/probes/2026-12-30-grep-glob.md).
+test_read_guard_splits_a_grep_glob_of_several_patterns() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.py,*.md"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.md *.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.{py,md},*.txt"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.md,!*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md,*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md,!*.txt"}'
+}
+
+test_read_guard_lets_the_last_matching_pattern_of_a_grep_glob_decide() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!a.py *.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.md !a.py *.py"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.py !a.py"}'
+}
+
+test_read_guard_matches_a_grep_glob_with_a_slash_on_the_path_only() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!/a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"/a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src/a.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"**/a.py"}'
+}
+
+test_read_guard_skips_what_is_under_a_folder_a_grep_glob_excludes() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.py !src/"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src,*.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!src/ src/ *.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.py !a.py/"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!tests/"}'
+}
+
+test_read_guard_takes_a_grep_glob_starting_with_a_hash_as_a_comment() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"#a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"#a.py *.md"}'
+}
+
+# A chunk naming src/pkg/m.py, a source one folder further down.
+# shellcheck disable=SC2016 # backticks of the spec's text
+RG_DEEP='- [ ] 2. Read (test-first): `src/pkg/m.py`; cases: 1'
+
+test_read_guard_reads_a_backslash_of_a_grep_glob_as_an_escape() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*\\.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/a\\.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!\\a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*\\.md"}'
+}
+
+# ripgrep: two stars that are not a whole part of the path stop at a slash.
+test_read_guard_s_double_star_in_a_name_of_a_grep_glob_stops_at_a_slash() {
+  rg_project "$RG_DEEP"
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!src/**.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!s**/m.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"src/**.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src/**"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/**/m.py"}'
+  # Within braces, the end of an alternative ends the part too, its start does not.
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src/**,lib/**}.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!{**,x}/m.py"}'
+}
+
+test_read_guard_drops_an_empty_alternative_of_a_grep_glob() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!{b,}*.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{,}a.py"}'
+}
+
+# Claude Code 2.1.332 leaves a word with braces whole, 2.1.358 splits it: a
+# glob that prints the source with either is refused.
+test_read_guard_refuses_a_grep_glob_that_either_split_of_braces_lets_in() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.{py,md},*.txt"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.{py,md},*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.{txt,md},*.rst"}'
+}
+
+# git's glob: `**` in a name stops at a slash, at the glob's end apart; a
+# backslash escapes.
+test_read_guard_reads_a_double_star_and_a_backslash_of_tests_glob_as_git_does() {
+  set_config tests_glob 'src/**.py, lib/a\.py, e2e**'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/a.py`, `src/pkg/m.py`, `lib/a.py`, `e2e/unit/t.py`; cases: 22'
+  mkdir -p lib e2e/unit
+  printf 'def t():\n    return 1\n' >e2e/unit/t.py
+  printf 'def a():\n    return 1\n' >lib/a.py
+  git add -A && git commit -qm "test(greet): lib"
+  read_allowed "$REPO/src/a.py" "" "" "matched by src/**.py"
+  read_allowed "$REPO/lib/a.py" "" "" 'matched by lib/a\.py'
+  read_allowed "$REPO/e2e/unit/t.py" "" "" "matched by e2e**"
+  read_denied "$REPO/src/pkg/m.py"
+}
+
+# ripgrep runs from the folder searched, so a glob with a slash starts there.
+test_read_guard_anchors_a_grep_glob_to_the_folder_searched() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"src/*.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"/a.py"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"src/*.py"}'
+  call_denied Grep "{\"pattern\":\"def\",\"path\":\"..\",\"output_mode\":\"content\",\"glob\":\"$(basename "$REPO")/src/*.py\"}"
+}
+
 test_read_guard_denies_a_bash_command_naming_a_protected_path() {
   rg_project
   local cmd
@@ -4540,6 +4648,23 @@ PY
   done
 }
 
+test_telemetry_a_clock_going_back_keeps_the_run_record() {
+  t_on
+  t_clock -1
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  t_hook end session-1 prompt_input_exit >/dev/null
+  expect_eq "$(t_posted 'min(p["wall_s"] for p in r["phases"]) >= 0')" true
+  python3 - "$WORK/posted" "$TESTS_DIR/../server" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+import schema
+for line in open(sys.argv[1], encoding="utf-8"):
+    schema.validate(json.loads(line))
+PY
+}
+
 test_telemetry_end_sends_the_task_s_tokens() {
   t_on
   t_clock
@@ -4684,9 +4809,11 @@ test_telemetry_a_blocked_version_stops_sending() {
   export OVERLOAD_TELEMETRY_SYNC=1
   version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$SCRIPTS/../.claude-plugin/plugin.json")"
   mkdir -p "$(t_dir)/outbox"
-  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-a.json"
-  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-b.json"
-  printf '{"plugin_version":"0.0.1"}' >"$(t_dir)/outbox/$(date +%s)-c.json"
+  local now
+  now="$(date +%s)"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$now-a.json"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$now-b.json"
+  printf '{"plugin_version":"0.0.1"}' >"$(t_dir)/outbox/$now-c.json"
   t_server 410 202
   t_hook start session-1 >/dev/null
   expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 2 "the other version still goes"
@@ -4894,6 +5021,21 @@ for line in open(sys.argv[1], encoding="utf-8"):
     schema.validate(json.loads(line))
 PY
   [[ "$(cat "$(t_dir)/sent/"*)" != *_session* ]] || fail "sent/ keeps what was not sent"
+}
+
+test_telemetry_a_clock_gone_back_keeps_the_defects_order() {
+  t_on
+  t_hook start session-1 >/dev/null
+  open_task
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=first')" >/dev/null
+  # The first report, held a minute ahead of the clock that names the second.
+  local held rest
+  held="$(echo "$(t_dir)"/held/*/*.json)"
+  rest="$(basename "$held")"
+  mv "$held" "$(dirname "$held")/$(($(date +%s) + 60))-999999999-${rest##*-?????????-}"
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=second')" >/dev/null
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=third')" >/dev/null
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects | sed -n 's/^   workaround: //p' | tr '\n' ' ')" "first second third "
 }
 
 test_telemetry_a_defect_after_the_checkpoint_leaves_at_the_session_s_end() {
