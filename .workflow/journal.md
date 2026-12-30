@@ -3,7 +3,7 @@
 branch: feature/server/runs-per-task
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: fff870b
 started: 2026-12-30T10:47:58Z
 verify_red_streak: 0
@@ -35,8 +35,15 @@ Backlog items worked, as the file writes them:
 
 ## Backlog candidates
 
+- dropped: telemetry.py run_fields, `resumed` is false for a task taken up after /clear or in a fresh session, though the README says "whether the session resumed a task" (code-reviewer; reproduced, no loss).
+- fixed: a plan's line showed its dropped spec's spec_id and counted; two missing tests (code-reviewer; 410e91d).
+
 ## Log
 
 - 2026-12-30T10:47:58Z opened on fff870b of main
 - 2026-12-30T10:55:15Z close-review-5d2b168ee7e9: .git/overload/kept/feature/server/runs-per-task/close-review-5d2b168ee7e9.md
 - 2026-12-30T10:55:15Z final review round 1 on 5d2b168ee7e992156cf29799d138b35e17f41917: 1 blocking
+- 2026-12-30T10:58:28Z small fixes: 410e91d
+- 2026-12-30T10:59:22Z close-review-410e91dc5cfd: .git/overload/kept/feature/server/runs-per-task/close-review-410e91dc5cfd.md
+- 2026-12-30T10:59:22Z final review round 2 on 410e91dc5cfd52546c3ee32e07fb1be687afcfe8: 0 blocking
+- 2026-12-30T11:11:04Z checkpoint: go, "procedi con il merge"; no lessons, no backlog items
