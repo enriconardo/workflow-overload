@@ -3,7 +3,7 @@
 branch: feature/skill/build-plan-revisions-build
 tier: L
 command: build
-phase: l/chunk-3/implement
+phase: close/check
 base: 1574631
 started: 2026-12-30T16:20:37Z
 verify_red_streak: 0
@@ -41,3 +41,9 @@ Build the approved spec .workflow/specs/2026-12-30-build-plan-revisions.md: its 
 - 2026-12-30T17:01:21Z chunk 2: red check skipped, no run_tests; the test-author ran the module: 1 red on its assertion, none of the new passes already
 - 2026-12-30T17:05:19Z chunk-2-review-6f960e0ee628: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-2-review-6f960e0ee628.md
 - 2026-12-30T17:05:19Z step review chunk 2 round 1 on 6f960e0ee62825e6f775319180da334c5b8cf2ce: 0 findings
+- 2026-12-30T17:08:49Z chunk 3: the implementer tried close.md's set-aside commands only in part; the main agent ran them whole in a throwaway clone (diff HEAD, checkout HEAD, rm -f, apply --intent-to-add): the kept diff comes back identical
+- 2026-12-30T17:13:28Z chunk-3-review-d646cfbe1264: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-3-review-d646cfbe1264.md
+- 2026-12-30T17:13:28Z step review chunk 3 round 1 on d646cfbe1264c4c286da27c8eb955959d565c614: 4 findings
+- 2026-12-30T17:13:28Z chunk 3 review round 1: all 4 findings accepted (S turned L with a revision uncommitted; the merge's own diff; the settled rule's exception; to discuss leaves the plan); to the implementer
+- 2026-12-30T17:18:15Z chunk-3-review-c8b115bf0812: .git/overload/kept/feature/skill/build-plan-revisions-build/chunk-3-review-c8b115bf0812.md
+- 2026-12-30T17:18:15Z step review chunk 3 round 2 on c8b115bf0812bd6f6acf69e485e0cc062a341249: 0 findings
