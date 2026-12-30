@@ -2636,19 +2636,21 @@ submodule_at() {
 }
 
 # expect_integrate_keeps_it <path>: integrate.sh refuses with main, the branch,
-# the journal and the checkout as they were, and integrates once the folder is
+# the journal and the checkout, with any work in it, as they were, and integrates once the folder is
 # empty.
 expect_integrate_keeps_it() {
-  local head before journal gitlink status=0
+  local head before journal gitlink inside status=0
   echo "a note" >>.workflow/journal.md
   head="$(git rev-parse HEAD)"
   before="$(git rev-parse main)"
   journal="$(cat .workflow/journal.md)"
   gitlink="$(git rev-parse "HEAD:$1")"
+  inside="$(git -C "$1" status --porcelain && cat "$1"/*.txt)"
   out="$(bash "$SCRIPTS/integrate.sh" 2>&1)" || status=$?
   expect_eq "$status" "1" "integrate.sh's status: $out"
   expect_out "git submodule deinit -- $1"
   [[ -e "$1/.git" ]] || fail "the checkout is gone: $out"
+  expect_eq "$(git -C "$1" status --porcelain && cat "$1"/*.txt)" "$inside" "the work in it"
   expect_eq "$(git rev-parse HEAD)" "$head" "HEAD"
   expect_eq "$(git rev-parse main)" "$before" "main"
   expect_eq "$(cat .workflow/journal.md)" "$journal" "the journal"
@@ -2664,6 +2666,15 @@ test_integrate_keeps_a_submodule_the_task_put_at_a_file_s_path() {
   real_submodule
   echo "main's" >vendored
   git add vendored && git commit -qm "chore(repo): a file"
+  submodule_at vendored
+  work_in vendored
+  expect_integrate_keeps_it vendored
+}
+
+test_integrate_keeps_a_submodule_the_task_put_at_a_symlink_s_path() {
+  real_submodule
+  ln -s README.md vendored
+  git add vendored && git commit -qm "chore(repo): a symlink"
   submodule_at vendored
   work_in vendored
   expect_integrate_keeps_it vendored

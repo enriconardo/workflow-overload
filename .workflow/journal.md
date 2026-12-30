@@ -3,7 +3,7 @@
 branch: fix/scripts/integrate-replaced-submodule
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: 1dddd7d
 started: 2026-12-30T11:17:11Z
 verify_red_streak: 0
@@ -28,6 +28,14 @@ Backlog item worked, as the file writes it:
 
 ## Backlog candidates
 
+- A step back of the clock can make a phase's `wall_s` negative in the run record, which the server refuses (400, `phases[3].wall_s: not a number`). `test_telemetry_end_sends_the_task_s_run_record`, on the real clock, went red once in the task's first verify, green alone 3 of 3 and in the next verify; `tests/helpers.sh`'s `t_clock` would steady the test, `telemetry.py` would need a floor at zero. `phases()` adds `at - since` with no floor, so the record of a real run is lost the same way. `test_telemetry_a_blocked_version_stops_sending` went red once too, in a later verify (3 posts for 2), green alone: it orders its outbox by `date +%s`, and a step back puts the other version first (inferred). Source: main agent. Evidence: happened (the test).
+- dropped: `commit.sh` refuses, with "the staged tree differs from the verified one", a submodule put at a tracked folder's path in one commit: `work_tree_hash` starts from HEAD's tree and stages the folder's files. Nothing is lost; two commits pass. Source: main agent. Evidence: reproduced.
+- fixed: the tests of integrate.sh's refusal check the work in the submodule, and cover a symlink; the README names the path in `git submodule update --init`. Source: code-reviewer.
+- dropped: `shared/close.md` does not say that the folder is empty after the merge and how to get it back. Source: code-reviewer. Evidence: read.
+- dropped: with `submodule.recurse=true`, integrating a new submodule leaves it without a checkout, exit 0; nothing is lost. Source: code-reviewer. Evidence: reproduced.
+
 ## Log
 
 - 2026-12-30T11:17:11Z opened on 1dddd7d of main
+- 2026-12-30T11:24:43Z close-review-edb068dd2152: .git/overload/kept/fix/scripts/integrate-replaced-submodule/close-review-edb068dd2152.md
+- 2026-12-30T11:24:43Z final review round 1 on edb068dd2152: 0 blocking
