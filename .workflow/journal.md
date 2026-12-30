@@ -3,7 +3,7 @@
 branch: fix/hooks/grep-glob-patterns
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: 7c689c5
 started: 2026-12-30T13:15:42Z
 verify_red_streak: 0
@@ -46,6 +46,10 @@ Probed on Claude Code 2.1.332 and 2.1.358, Linux:
 - fixed (af1c095): a backslash outside a class is an escape for ripgrep, literal for the guard (`*\.py` passes). Source: code-reviewer; reproduced.
 - fixed (af1c095): the probe's line on slashes leaves out that one at the end does not anchor. Source: code-reviewer; cleanup.
 
+- fixed: two regressions of af1c095, `e2e**` in tests_glob and `{src/**,lib/**}.py`; `!{**,x}/m.py` with them. Source: code-reviewer; reproduced.
+- dropped: POSIX classes, which ripgrep lacks (`![[:alpha:]].py` passes). Source: code-reviewer; reproduced.
+- dropped: escaped braces or commas, a stray `}`, a star glued to a brace holding `**` (`*{pkg/**,**/m}.py`). Source: code-reviewer, main agent; reproduced.
+
 ## Log
 
 - 2026-12-30T13:15:42Z opened on 7c689c5 of main
@@ -57,3 +61,5 @@ Probed on Claude Code 2.1.332 and 2.1.358, Linux:
 - 2026-12-30T13:36:04Z checkpoint, the owner: "invece di aggiungere questi candidati al backlog non puoi risolverli tu direttamente qui?": the glob defects dropped and the third clock test are fixed on this branch
 - 2026-12-30T13:48:47Z close-review-b75a00d97db6: .git/overload/kept/fix/hooks/grep-glob-patterns/close-review-b75a00d97db6.md
 - 2026-12-30T13:48:47Z final review round 1 on b75a00d97db674848297637e37063caa4e15ad72: 0 blocking
+- 2026-12-30T13:50:18Z small fixes: b94d34bf2917eb784eccce2378caa17de00a70ab, two regressions of af1c095, compared with ripgrep on 914 globs and git on 500, seen by no review round
+- 2026-12-30T14:07:46Z the owner, at the checkpoint: "sì, togli le due voci dal backlog e fai il merge"
