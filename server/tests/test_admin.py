@@ -771,6 +771,24 @@ class RunsPerTask(AdminTest):
         (line,) = self.per_task("--since", "2026-12-01")
         self.assertEqual(line[1:6], ["2", "0.7.1", "spec", "open", "?"])
 
+    def test_an_abandoned_task_followed_by_an_open_session_is_abandoned(self):
+        self.add(records.run(outcome="abandoned"))
+        self.add(self.session(plugin_version="0.7.1"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[2:5], ["0.7.0", "build", "abandoned"])
+
+    def test_an_earlier_session_s_spec_id_stands(self):
+        self.add(self.session(spec_id=records.SPEC))
+        self.add(records.without(records.run(), "spec_id"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[10], "0b8e4c1a")
+
+    def test_a_plan_does_not_take_the_spec_it_dropped(self):
+        self.add(self.session(task="spec", spec_id=records.SPEC, counted_chunks=9))
+        self.add(self.session(task="plan", outcome="merged"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[3:5] + line[10:], ["plan", "merged", "-", "-"])
+
     def test_a_cost_or_an_active_unknown_in_one_session_is_unknown(self):
         record = records.without(self.session(), "tokens")
         del record["phases"][0]["active_s"]

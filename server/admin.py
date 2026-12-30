@@ -401,9 +401,11 @@ def task_kind(task, records):
 
 def task_line(records):
     """One line for a task's sessions, given in the order received. The one that ended the
-    task gives its version, kind, outcome and size, or the last one when none did."""
+    task gives its version, kind, outcome and size, or the last one when none did. A session
+    of another kind, before the task changed tier, gives no spec: it was dropped."""
     main = next((r for r in reversed(records) if r["outcome"] != "open"), records[-1])
-    ordered = [main] + [r for r in reversed(records) if r is not main]
+    ordered = [main] + [r for r in reversed(records)
+                        if r is not main and r["task"] == main["task"]]
 
     def latest(field):
         return next((r[field] for r in ordered if field in r), None)
