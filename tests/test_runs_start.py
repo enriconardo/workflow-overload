@@ -32,6 +32,7 @@ class Start(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.path = os.path.join(self.dir.name, "repo")
         os.makedirs(self.path)
+        self.writes = 0
         self.git("init", "-q", "-b", "main")
         self.write("plugins/overload/.claude-plugin/plugin.json",
                    json.dumps({"name": "overload", "version": "0.7.0"}) + "\n")
@@ -55,6 +56,10 @@ class Start(unittest.TestCase):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(text)
+        # A time of its own for each write: git takes a file of the same size
+        # and time for unchanged, and the clock of a container steps back.
+        self.writes += 1
+        os.utime(path, (1767225600 + self.writes,) * 2)
 
     def commit(self, subject):
         self.git("add", "-A")

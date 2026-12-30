@@ -4449,6 +4449,7 @@ PY
 
 test_telemetry_end_sends_the_task_s_tokens() {
   t_on
+  t_clock
   t_server 202
   export OVERLOAD_TELEMETRY_SYNC=1
   local main="$WORK/transcripts/session-1.jsonl" agents="$WORK/transcripts/session-1/subagents"
@@ -4465,7 +4466,6 @@ test_telemetry_end_sends_the_task_s_tokens() {
   t_call "$agents/agent-a.jsonl" s1
   printf '{"agentType":"overload:code-reviewer","toolUseId":"tu1"}' >"$agents/agent-a.meta.json"
   t_call "$main" m2
-  python3 -c 'import time; time.sleep(1.1)'
   verified_commit "more"
   bash "$SCRIPTS/journal.sh" set phase close/checkpoint
   bash "$SCRIPTS/journal.sh" set phase close/integrate
