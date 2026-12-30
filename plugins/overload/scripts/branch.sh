@@ -50,7 +50,8 @@ set -euo pipefail
 # one the pull changed is updated, one without a checkout is named, and main
 # must then be as clean as before it. A failed update, or anything uncommitted,
 # the folder of a submodule main removed included, refuses the task, with main
-# brought up.
+# brought up. One with a checkout that main replaced with a file, a symlink or
+# a folder refuses it before the pull, which would delete its folder.
 # What a branch of the same name, deleted without integrate.sh, left in git's
 # refs and in the state folder is cleared, and said in one line.
 
@@ -159,8 +160,12 @@ fi
 if git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
   before="$(git rev-parse HEAD)"
   # Without the submodules: one whose remote is out of reach would fail the
-  # pull with git's own error. They are updated below.
-  git pull --ff-only --quiet --recurse-submodules=no
+  # fetch with git's own error. They are updated below. The branch is named, so
+  # that one deleted on the remote stops here, not its stale copy taken.
+  git fetch --quiet --recurse-submodules=no "$(git config "branch.$main.remote")" "$(git config "branch.$main.merge")"
+  # A main ahead of its upstream takes nothing in.
+  ! git merge-base --is-ancestor HEAD '@{upstream}' || keep_replaced_submodules '@{upstream}' "$main"
+  git -c submodule.recurse=false merge --ff-only --quiet '@{upstream}'
   failures="" removed=()
   while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
     read -r old mode _ commit _ <<<"$entry"

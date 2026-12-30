@@ -238,6 +238,50 @@ name_without_checkout() {
   echo "the submodule '$1' has no checkout here, only its new commit is recorded: git submodule update --init -- $quoted gets it."
 }
 
+# how_to_empty <path>...: the way to empty the folders of submodules that main
+# removed or replaced, to end a refusal's message.
+how_to_empty() {
+  local path
+  printf '%s' "Empty each folder, keeping what you need from it, then run this again. The command does it, and refuses on local changes, and on a submodule not yet committed on this branch, which takes --force once what you need is out; it deletes the files the submodule ignores; with no entry in .gitmodules it does nothing, and the folder is emptied by hand."
+  for path in "$@"; do
+    printf "\n  '%s': git submodule deinit -- %q" "$path" "$path"
+  done
+}
+
+# replaced_at <commit> <path>: true when the commit has something other than a
+# submodule at the path, or anything but a folder at one of its parents.
+replaced_at() {
+  local path="$2" mode
+  read -r mode _ < <(git ls-tree "$1" -- "$path") || mode=""
+  [[ -z "$mode" ]] || { [[ "$mode" != 160000 ]]; return; }
+  while [[ "$path" == */* ]]; do
+    path="${path%/*}"
+    read -r mode _ < <(git ls-tree "$1" -- "$path") || continue
+    [[ "$mode" != 040000 ]]
+    return
+  done
+  return 1
+}
+
+# keep_replaced_submodules <commit> <name>: dies, naming the commit as the
+# name says, when moving the working tree to it would put something else in place of a submodule, of HEAD or the
+# index, that has a checkout here. git deletes the folder for a file or a
+# symlink, its .git included, and says nothing; for a folder, a forced switch
+# overwrites the files of the same name.
+keep_replaced_submodules() {
+  local entry path replaced=()
+  local -A seen=()
+  while IFS= read -r -d '' -u 3 entry; do
+    path="${entry#*$'\t'}"
+    [[ "$entry" == 160000\ * && -z "${seen[$path]:-}" ]] || continue
+    seen["$path"]=1
+    submodule_head "$path" >/dev/null || continue
+    ! replaced_at "$1" "$path" || replaced+=("$path")
+  done 3< <(git ls-tree -r -z HEAD && git ls-files -s -z)
+  ((${#replaced[@]} == 0)) ||
+    die "'$2' has something else at the path of these submodules, and each has a checkout here, which git would delete or overwrite: the working tree was not touched. $(how_to_empty "${replaced[@]}")"
+}
+
 # submodule_conflicts: each submodule in conflict in the index, as
 # `<main's commit> <the task's> <path>`, NUL-ended; `removed` stands for the
 # commit of the side that removed it.

@@ -221,7 +221,7 @@ The main agent restates the request (the problem, the goal, the constraints) and
 
 **L** is everything else.
 
-The map counts the files to change: more than about 30 is beyond an L, an alarm rather than a count, and the triage proposes a plan, or, for an item of a plan, a revision of the plan that splits the item; on your yes, the revision starts in the same session. If you keep it an L, your words go in the intent, and the spec's size step cites them. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent.
+The map counts the files to change: more than about 30 is beyond an L, an alarm rather than a count, and the triage proposes a plan, or, for an item of a plan, a revision of the plan that splits the item; on your yes, the revision starts in the same session. If you keep it an L, your words go in the intent, and the spec's size step cites them. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent. It refuses, before it brings main up, when the upstream has a file, a symlink or a folder at the path of a submodule checked out here, whose work git would delete.
 
 ### The S path
 
@@ -232,7 +232,7 @@ No spec, one reviewer, one checkpoint; the journal's intent stands in for the sp
 3. **Commit** with `commit.sh`, which refuses any tree but the verified one.
 4. **Close**, below.
 
-A task that turns out bigger goes to the L path on your go, and starts again from main: its code did not go through the L path's tests first, and the spec must come from the problem, not from a sketched solution. The main agent logs in the journal the facts the attempt found; `restart.sh` recreates the branch from main with that journal, as an L task at its spec, puts the uncommitted work in a stash (but for a moved submodule, which git does not stash: one the attempt moved without committing stays in the working tree), brings to main's commit the submodules the attempt had committed or had not touched (an update that fails does not stop it: it is printed and logged, to run before the next commit), and prints what it discarded: the attempt's commits stay reachable in `git reflog <branch>`, but the journal names none of it.
+A task that turns out bigger goes to the L path on your go, and starts again from main: its code did not go through the L path's tests first, and the spec must come from the problem, not from a sketched solution. The main agent logs in the journal the facts the attempt found; `restart.sh` recreates the branch from main with that journal, as an L task at its spec, puts the uncommitted work in a stash (but for a moved submodule, which git does not stash: one the attempt moved without committing stays in the working tree), brings to main's commit the submodules the attempt had committed or had not touched (an update that fails does not stop it: it is printed and logged, to run before the next commit), and prints what it discarded. It refuses, before it touches the working tree, when main has a file, a symlink or a folder at the path of a submodule checked out here, whose work git would delete: it says how to empty the folder. The attempt's commits stay reachable in `git reflog <branch>`, but the journal names none of it.
 
 ### The L path: the spec
 

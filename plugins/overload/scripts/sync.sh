@@ -17,7 +17,8 @@ set -euo pipefail
 # the later, said in one line; any other two moves, a removal against a move
 # included, stay in conflict for the human.
 # --abort brings back those it finds at main's commit, and names what else it
-# leaves.
+# leaves. It refuses, with the merge still under way, when the branch has
+# something else at the path of a submodule with a checkout.
 #
 #   sync.sh          takes main in; a conflict is left to resolve
 #   sync.sh --abort  undoes a sync not yet committed, the base included
@@ -37,6 +38,8 @@ case "${1:-}" in
   "") ;;
   --abort)
     [[ -f "$merging" ]] || die "no sync under way on '$branch'."
+    # A file main made a submodule: the undo would delete its checkout.
+    keep_replaced_submodules HEAD "$branch"
     theirs="$(git rev-parse MERGE_HEAD)"
     # Without recursion, whatever git's config says: the submodules are
     # brought back below, and one at a third commit stays there.
@@ -98,13 +101,7 @@ while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
 done 3< <(git diff-tree -r -z --no-renames --ignore-submodules=none "$base" "refs/heads/$main")
 
 if ((${#removed[@]})); then
-  commands=""
-  for path in "${removed[@]}"; do
-    printf -v quoted '%q' "$path"
-    commands+="
-  '$path': git submodule deinit -- $quoted"
-  done
-  die "'$main' removes these submodules, or puts something else at their path, and each has a checkout here: nothing was merged. Empty each folder, keeping what you need from it, then run this again. The command does it, and refuses on local changes, but deletes the files the submodule ignores; with no entry in .gitmodules it does nothing, and the folder is emptied by hand.$commands"
+  die "'$main' removes these submodules, or puts something else at their path, and each has a checkout here: nothing was merged. $(how_to_empty "${removed[@]}")"
 fi
 
 # git cannot tell that one commit contains the other without both.
