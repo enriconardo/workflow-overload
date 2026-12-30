@@ -24,6 +24,8 @@ set -euo pipefail
 # `change`, and no longer the item, which the branch stops working.
 #
 # Without --plan:
+# Refuses, before it touches the branch, when main has something else at the
+# path of a submodule with a checkout here: git would delete its folder.
 # Aborts a sync under way, going on when only a submodule could not be brought
 # back; puts the uncommitted work in a stash; recreates
 # the branch, same name, from main brought up to its upstream; puts back the
@@ -101,6 +103,8 @@ if ((to_plan)); then
 fi
 
 [[ "$tier" == S ]] || die "restart.sh reopens an S task as L: this task is tier $tier already."
+main_from_upstream "$main"
+keep_replaced_submodules "refs/heads/$main"
 saved="$(mktemp -d)"
 trap 'rm -rf "$saved"' EXIT
 
@@ -125,7 +129,6 @@ keep=()
 while IFS= read -r file; do
   keep+=("$file")
 done < <(sed -n '/^## Inputs$/,/^## /s/^- //p' "$JOURNAL_FILE")
-main_from_upstream "$main"
 for file in "$CONFIG_FILE" "$(cfg backlog)"; do
   git cat-file -e "refs/heads/$main:$file" 2>/dev/null || keep+=("$file")
 done

@@ -98,13 +98,7 @@ while IFS= read -r -d '' -u 3 entry && IFS= read -r -d '' -u 3 path; do
 done 3< <(git diff-tree -r -z --no-renames --ignore-submodules=none "$base" "refs/heads/$main")
 
 if ((${#removed[@]})); then
-  commands=""
-  for path in "${removed[@]}"; do
-    printf -v quoted '%q' "$path"
-    commands+="
-  '$path': git submodule deinit -- $quoted"
-  done
-  die "'$main' removes these submodules, or puts something else at their path, and each has a checkout here: nothing was merged. Empty each folder, keeping what you need from it, then run this again. The command does it, and refuses on local changes, but deletes the files the submodule ignores; with no entry in .gitmodules it does nothing, and the folder is emptied by hand.$commands"
+  die "'$main' removes these submodules, or puts something else at their path, and each has a checkout here: nothing was merged. $(how_to_empty "${removed[@]}")"
 fi
 
 # git cannot tell that one commit contains the other without both.

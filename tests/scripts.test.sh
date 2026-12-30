@@ -2285,6 +2285,103 @@ test_branch_says_a_folder_left_by_a_removal_holds_the_whole_repository() {
   [[ -d module/.git && -f module/file.txt ]] || fail "the folder was touched"
 }
 
+# Main replaces the submodule. replace_submodule <shape>: in a tree where
+# `module` has no checkout, removes it and stages at its path what the shape
+# says: a file, a symlink, or a folder that has a file of the same name.
+replace_submodule() {
+  main_removes
+  rmdir module
+  case "$1" in
+    file) echo "main's" >module ;;
+    symlink) ln -s README.md module ;;
+    folder) mkdir module && echo "main's" >module/file.txt ;;
+  esac
+  git add module
+}
+
+# a file in place of the folder that holds the submodule `libs/module`
+replace_parent() {
+  git rm -q --cached libs/module
+  rmdir libs/module libs
+  echo "main's" >libs
+  git add libs
+}
+
+# work_in <path>: a local change and an untracked file in the submodule, which
+# expect_work_kept finds again with the checkout.
+work_in() {
+  echo "mine" >"$1/file.txt"
+  echo "mine" >"$1/untracked.txt"
+}
+
+expect_work_kept() {
+  [[ -e "$1/.git" ]] || fail "the checkout is gone: $out"
+  expect_eq "$(cat "$1/file.txt")" "mine" "the local change"
+  expect_eq "$(cat "$1/untracked.txt")" "mine" "the untracked file"
+}
+
+# expect_branch_keeps_it <path>: branch.sh refuses before it touches main, and
+# opens once the folder is empty.
+expect_branch_keeps_it() {
+  local before status=0
+  before="$(git rev-parse main)"
+  work_in "$1"
+  out="$(bash "$SCRIPTS/branch.sh" S docs/readme/describe-project "$(intent)" 2>&1)" || status=$?
+  expect_eq "$status" "1" "branch.sh's status: $out"
+  expect_out "git submodule deinit -- $1"
+  expect_work_kept "$1"
+  expect_eq "$(git branch --show-current)" main "$out"
+  expect_eq "$(git rev-parse main)" "$before" "main left where it was"
+  git submodule --quiet deinit --force -- "$1"
+  open_task || fail "branch.sh refused once the folder is empty"
+  expect_eq "$(git rev-parse main)" "$(git -C "$WORK/remote.git" rev-parse main)" "main brought up"
+}
+
+test_branch_keeps_a_submodule_the_upstream_replaced_with_a_file() {
+  real_submodule
+  upstream_repo
+  on_upstream replace_submodule file
+  expect_branch_keeps_it module
+  expect_eq "$(cat module)" "main's"
+}
+
+test_branch_keeps_a_submodule_the_upstream_replaced_with_a_symlink() {
+  real_submodule
+  upstream_repo
+  on_upstream replace_submodule symlink
+  expect_branch_keeps_it module
+  [[ -L module ]] || fail "the symlink is not there"
+}
+
+test_branch_keeps_a_submodule_the_upstream_replaced_with_a_folder() {
+  real_submodule
+  upstream_repo
+  on_upstream replace_submodule folder
+  expect_branch_keeps_it module
+  expect_eq "$(cat module/file.txt)" "main's"
+}
+
+test_branch_keeps_a_submodule_whose_parent_folder_the_upstream_replaced_with_a_file() {
+  real_submodule
+  git submodule --quiet add "$WORK/module-src" libs/module
+  git commit -qm "chore(repo): a submodule in a folder"
+  upstream_repo
+  on_upstream replace_parent
+  expect_branch_keeps_it libs/module
+  expect_eq "$(cat libs)" "main's"
+}
+
+# Nothing is brought up, so nothing is replaced.
+test_branch_opens_on_a_main_ahead_that_put_a_submodule_at_a_file_s_path() {
+  echo "a file" >module
+  git add module && git commit -qm "chore(repo): a file"
+  upstream_repo
+  git rm -q module
+  real_submodule
+  open_task || fail "branch.sh refused"
+  [[ -e module/.git ]] || fail "the checkout is gone"
+}
+
 upstream_moves_and_adds() {
   main_points "$1"
   main_adds "$1"
@@ -2428,6 +2525,91 @@ test_restart_names_the_folder_of_a_submodule_main_removed() {
   expect_left module
   [[ -f module/file.txt ]] || fail "the folder was emptied"
   expect_no_update_asked
+}
+
+# in_main_tree <command...>: runs the command on main in a worktree of its own,
+# where `module` has no checkout, and commits the index it leaves.
+in_main_tree() {
+  git worktree add -q "$WORK/main-tree" main
+  (cd "$WORK/main-tree" && "$@" && git commit -qm "chore(repo): move main")
+  git worktree remove --force "$WORK/main-tree"
+}
+
+# expect_restart_keeps_it <path>: restart.sh refuses with the branch, the
+# journal, the stash and the uncommitted work as they were, and restarts once
+# the folder is empty.
+expect_restart_keeps_it() {
+  local head journal status=0
+  work_in "$1"
+  echo "uncommitted" >more-work.txt
+  head="$(git rev-parse HEAD)"
+  journal="$(cat .workflow/journal.md)"
+  out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)" || status=$?
+  expect_eq "$status" "1" "restart.sh's status: $out"
+  expect_out "git submodule deinit -- $1"
+  expect_work_kept "$1"
+  expect_eq "$(git rev-parse HEAD)" "$head" "HEAD"
+  expect_eq "$(cat .workflow/journal.md)" "$journal" "the journal"
+  expect_eq "$(git stash list)" "" "no stash"
+  [[ -f more-work.txt ]] || fail "the uncommitted work is gone"
+  git submodule --quiet deinit --force -- "$1"
+  restart_ok
+}
+
+test_restart_keeps_a_submodule_main_replaced_with_a_file() {
+  submodule_task
+  in_main_tree replace_submodule file
+  expect_restart_keeps_it module
+  expect_eq "$(cat module)" "main's"
+}
+
+test_restart_keeps_a_submodule_main_replaced_with_a_folder() {
+  submodule_task
+  in_main_tree replace_submodule folder
+  expect_restart_keeps_it module
+  expect_eq "$(cat module/file.txt)" "main's"
+}
+
+test_restart_keeps_a_submodule_the_attempt_put_at_a_file_s_path() {
+  real_submodule
+  echo "main's" >vendored
+  git add vendored && git commit -qm "chore(repo): a file"
+  open_task
+  git rm -q vendored
+  git submodule --quiet add "$WORK/module-src" vendored
+  verified_commit "vendored"
+  expect_restart_keeps_it vendored
+  expect_eq "$(cat vendored)" "main's"
+}
+
+# Staged, in no commit.
+test_restart_keeps_a_submodule_the_attempt_only_staged_at_a_file_s_path() {
+  local status=0
+  real_submodule
+  echo "main's" >vendored
+  git add vendored && git commit -qm "chore(repo): a file"
+  open_task
+  git rm -q vendored
+  git submodule --quiet add "$WORK/module-src" vendored
+  work_in vendored
+  out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)" || status=$?
+  expect_eq "$status" "1" "restart.sh's status: $out"
+  expect_out "git submodule deinit -- vendored"
+  expect_work_kept vendored
+}
+
+# The sync took an earlier main; the refusal leaves it under way.
+test_restart_keeps_a_replaced_submodule_and_the_sync_under_way() {
+  local status=0
+  submodule_task
+  on_main main_writes main.txt "main line"
+  sync_ok
+  in_main_tree replace_submodule file
+  work_in module
+  out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)" || status=$?
+  expect_eq "$status" "1" "restart.sh's status: $out"
+  expect_work_kept module
+  merging || fail "the sync was aborted: $out"
 }
 
 test_restart_names_the_folder_of_a_submodule_the_attempt_added() {
