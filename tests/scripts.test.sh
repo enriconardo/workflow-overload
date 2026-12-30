@@ -3400,6 +3400,56 @@ test_read_guard_takes_a_grep_glob_starting_with_a_hash_as_a_comment() {
   call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"#a.py *.md"}'
 }
 
+# A chunk naming src/pkg/m.py, a source one folder further down.
+# shellcheck disable=SC2016 # backticks of the spec's text
+RG_DEEP='- [ ] 2. Read (test-first): `src/pkg/m.py`; cases: 1'
+
+test_read_guard_reads_a_backslash_of_a_grep_glob_as_an_escape() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*\\.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/a\\.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!\\a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*\\.md"}'
+}
+
+# ripgrep: two stars that are not a whole part of the path stop at a slash.
+test_read_guard_s_double_star_in_a_name_of_a_grep_glob_stops_at_a_slash() {
+  rg_project "$RG_DEEP"
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!src/**.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!s**/m.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"src/**.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src/**"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/**/m.py"}'
+}
+
+test_read_guard_drops_an_empty_alternative_of_a_grep_glob() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!{b,}*.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{,}a.py"}'
+}
+
+# Claude Code 2.1.332 leaves a word with braces whole, 2.1.358 splits it: a
+# glob that prints the source with either is refused.
+test_read_guard_refuses_a_grep_glob_that_either_split_of_braces_lets_in() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.{py,md},*.txt"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.{py,md},*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.{txt,md},*.rst"}'
+}
+
+# git's glob: `**` in a name stops at a slash, a backslash escapes.
+test_read_guard_reads_a_double_star_and_a_backslash_of_tests_glob_as_git_does() {
+  set_config tests_glob 'src/**.py, lib/a\.py'
+  # shellcheck disable=SC2016 # backticks of the spec's text
+  rg_project '- [ ] 2. Read (test-first): `src/a.py`, `src/pkg/m.py`, `lib/a.py`; cases: 22'
+  mkdir -p lib
+  printf 'def a():\n    return 1\n' >lib/a.py
+  git add -A && git commit -qm "test(greet): lib"
+  read_allowed "$REPO/src/a.py" "" "" "matched by src/**.py"
+  read_allowed "$REPO/lib/a.py" "" "" 'matched by lib/a\.py'
+  read_denied "$REPO/src/pkg/m.py"
+}
+
 # ripgrep runs from the folder searched, so a glob with a slash starts there.
 test_read_guard_anchors_a_grep_glob_to_the_folder_searched() {
   rg_project

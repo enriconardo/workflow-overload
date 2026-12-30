@@ -76,25 +76,31 @@ def class_end(glob, i):
     return -1
 
 
-def glob_regex(glob):
+def glob_regex(glob, ripgrep=False):
+    """The glob as git reads it, or as ripgrep does."""
     try:
-        return glob_compile(glob)
+        return glob_compile(glob, ripgrep)
     except re.error:
         return re.compile(r"(?!)")
 
 
-def glob_compile(glob):
+def glob_compile(glob, ripgrep):
     out, i = "", 0
     while i < len(glob):
-        if glob.startswith("**/", i):
+        opens = i == 0 or glob[i - 1] == "/"
+        if glob.startswith("**/", i) and (opens or not ripgrep):
             out += "(?:.*/)?"
             i += 3
-        elif glob.startswith("**", i):
+        elif glob[i:] == "**" and opens:
             out += ".*"
             i += 2
         elif glob[i] == "*":
             out += "[^/]*"
-            i += 1
+            while glob[i:i + 1] == "*":
+                i += 1
+        elif glob[i] == "\\" and i + 1 < len(glob):
+            out += re.escape(glob[i + 1])
+            i += 2
         elif glob[i] == "?":
             out += "[^/]"
             i += 1
@@ -197,16 +203,21 @@ def expand_braces(glob):
     if not found:
         return [glob]
     out = []
-    for alt in found.group(1).split(","):
+    # ripgrep drops an empty alternative.
+    for alt in [a for a in found.group(1).split(",") if a] or [""]:
         out += expand_braces(glob[:found.start()] + alt + glob[found.end():])
     return out
 
 
-def split_patterns(glob):
-    """The patterns Claude Code's Grep makes of its `glob`: split on whitespace and on commas outside braces.
+def split_patterns(glob, whole):
+    """The patterns Claude Code's Grep makes of its `glob`: split on whitespace and on commas
+    outside braces, or, `whole`, as 2.1.332 does, no word with braces split on commas.
     ripgrep takes one that starts with `#` as a comment."""
     out = []
     for word in glob.split():
+        if whole and "{" in word and "}" in word:
+            out.append(word)
+            continue
         depth, part = 0, ""
         for char in word:
             if char == "," and not depth:
@@ -229,15 +240,18 @@ def pattern_matches(pattern, below, folder):
     subject = below if "/" in pattern else below.rsplit("/", 1)[-1]
     if pattern.startswith("/"):
         pattern = pattern[1:]
-    return any(glob_regex(one).match(subject) for one in expand_braces(pattern))
+    return any(glob_regex(one, ripgrep=True).match(subject) for one in expand_braces(pattern))
 
 
 def glob_hits(glob, below):
-    """Whether a Grep `glob` searches the path below the folder: the last pattern that
-    matches decides, a leading `!` excluding, a folder with all it holds; with none,
-    only exclusions let the file in."""
-    patterns = split_patterns(glob)
+    """Whether a Grep `glob` searches the path below the folder, with either split of it."""
+    return any(searches(split_patterns(glob, whole), below) for whole in (False, True))
 
+
+def searches(patterns, below):
+    """Whether ripgrep searches the path with these globs: the last that matches decides,
+    a leading `!` excluding, a folder with all it holds; with none, only exclusions let
+    the file in."""
     def last_match(path, folder):
         for pattern in reversed(patterns):
             if pattern_matches(pattern[pattern.startswith("!"):], path, folder):

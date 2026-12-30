@@ -3,7 +3,7 @@
 branch: fix/hooks/grep-glob-patterns
 tier: S
 command: task
-phase: close/review
+phase: close/check
 base: 7c689c5
 started: 2026-12-30T13:15:42Z
 verify_red_streak: 0
@@ -35,8 +35,21 @@ Probed on Claude Code 2.1.332 and 2.1.358, Linux:
 
 ## Backlog candidates
 
+- A third test red once from the likely clock step back: `test_telemetry_defects_are_shown_dropped_and_sent_on_the_go`, held reports listed by the time in their file name, came out reversed; green 3 times alone on the branch and on main, and in the next full verify. Matches the backlog's item on the clock: add it there. Source: main agent; happened.
+- fixed: a folder's exclusion not applied to its files (`*.py !src/`); a pattern starting with `#` is a comment. Source: code-reviewer; reproduced; 5aac2fb.
+- dropped: on 2.1.332 a word with braces is not split, so `!*.{py,md},*.txt` prints the source and passes. Source: code-reviewer; reproduced with ripgrep. Tell the owner: the triage message said the old version would only see needless refusals, which is wrong for this glob.
+- dropped: `**` inside a path component crosses `/` in the guard (`!src/**.py` passes). Source: code-reviewer; reproduced.
+- dropped: an empty brace alternative, which ripgrep drops (`!{a,}*.py` passes). Source: code-reviewer; reproduced.
+
+- dropped: a backslash outside a class is an escape for ripgrep, literal for the guard (`*\.py` passes). Source: code-reviewer; reproduced.
+- dropped: the probe's line on slashes leaves out that one at the end does not anchor. Source: code-reviewer; cleanup.
+
 ## Log
 
 - 2026-12-30T13:15:42Z opened on 7c689c5 of main
 - 2026-12-30T13:24:05Z close-review-f3bc79a6e77d: .git/overload/kept/fix/hooks/grep-glob-patterns/close-review-f3bc79a6e77d.md
 - 2026-12-30T13:24:05Z final review round 1 on f3bc79a6e77d2ed645d392be8d8a097c125a7b0b: 1 blocking
+- 2026-12-30T13:28:42Z small fixes: 5aac2fb3b6acd07f215104190825bca5052eda9c
+- 2026-12-30T13:30:27Z close-review-5aac2fb3b6ac: .git/overload/kept/fix/hooks/grep-glob-patterns/close-review-5aac2fb3b6ac.md
+- 2026-12-30T13:30:27Z final review round 2 on 5aac2fb3b6acd07f215104190825bca5052eda9c: 0 blocking
+- 2026-12-30T13:36:04Z checkpoint, the owner: "invece di aggiungere questi candidati al backlog non puoi risolverli tu direttamente qui?": the glob defects dropped and the third clock test are fixed on this branch
