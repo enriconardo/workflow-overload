@@ -3,7 +3,7 @@
 branch: feature/skill/build-plan-revisions-build
 tier: L
 command: build
-phase: close/review
+phase: close/write
 base: 1574631
 started: 2026-12-30T16:20:37Z
 verify_red_streak: 0
@@ -54,3 +54,5 @@ Build the approved spec .workflow/specs/2026-12-30-build-plan-revisions.md: its 
 - 2026-12-30T17:18:15Z step review chunk 3 round 2 on c8b115bf0812bd6f6acf69e485e0cc062a341249: 0 findings
 - 2026-12-30T17:21:33Z close-review-c10da6039: .git/overload/kept/feature/skill/build-plan-revisions-build/close-review-c10da6039.md
 - 2026-12-30T17:21:33Z final review round 1 on c10da60394d67a6d9d3803c2e54761072f7c971f: 0 blocking
+- 2026-12-30T17:24:53Z small fixes: 7c0b0b5; no lesson candidate
+- 2026-12-30T17:28:04Z checkpoint: the human's go, "yes", to: merge locally with the subject [skill] feat: merge feature/skill/build-plan-revisions-build, delete the branch, no push; the guard's backlog candidate added; the README's Escalation sentence fixed; the filename finding stays dropped

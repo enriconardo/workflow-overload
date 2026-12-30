@@ -310,7 +310,7 @@ Every task ends the same way: an S, the spec task of an L, a plan task, a change
 
 ### Escalation
 
-A loop that reaches its third round without converging, a stuck step, a finding that needs judgment, or a conflict when taking in main stops and comes to you, with what was tried and three choices: **retry** one more round, **skip** and record the problem (never on a red verify), or **stop**, leaving the branch and its journal for a later session of the command that opened it.
+A loop that reaches its third round without converging, a stuck step, a finding that needs judgment, or a conflict when taking in main stops and comes to you, with what was tried and three choices: **retry** one more round, **skip** and record the problem (never on a red verify), or **stop**, leaving the branch and its journal for a later session of the command that opened it. The exception is a revision an item's task writes in the plan: still blocked at its third round, it leaves the plan and comes to you at that task's checkpoint.
 
 ### The agents
 
