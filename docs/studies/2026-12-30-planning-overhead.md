@@ -2,7 +2,7 @@
 
 Before a build writes a line, a change goes through an exploration, a plan and its review, a spec, its probe, its size, its review and its split, and every plan or spec task has a checkpoint and a close of its own. Each step answers a failure seen once; nobody had measured what each one catches against what it costs. This study does, step by step, and asks what would catch the same fault later and at what price; which steps can merge; and which could apply only past a size. No step is dropped without the evidence of what it caught.
 
-In short: planning costs about half as much again as the builds, and most of it earns its place. **The spec review is the largest cost and the last step to cut**: it found a real blocking fault in 24 of 30 specs, small ones included. Two things can go without losing a control:
+In short: planning costs about half as much as the builds it prepares, and most of it earns its place. **The spec review is the largest cost and the last step to cut**: it found a real blocking fault in 24 of 30 specs, small ones included. Two things can go without losing a control:
 
 - **the separate task that writes an item's findings into the plan**: 13 of the 18 changes to a plan, each a session with a checkpoint of its own;
 - **the second run of the splitter**: one split before the review does the work of the size and of the split, and puts the chunks, which nobody reviews today, in front of the reviewer.
@@ -21,7 +21,7 @@ In short: planning costs about half as much again as the builds, and most of it 
 
 ### 1. Where the money, the time and the interruptions go
 
-The 52 tasks cost $256.31, against $480.23 for the builds: 53% on top of them. They took 15.4 hours of active time and 155 interruptions.
+The 52 tasks cost $256.31, against $480.23 for the builds: 53% of their cost, on top of it. They took 15.4 hours of active time and 155 interruptions.
 
 | step | tasks | cost | share | median | active, median | interruptions |
 |---|---|---|---|---|---|---|
@@ -53,9 +53,9 @@ It raised 55 blocking objections. Five are not faults of the spec (4.). The othe
 - **The other 28 have no later step that surely sees them.** That is what the rest of the $79.85 buys.
 - **What the review let through** is those 10 corrections: 5 gaps in what the spec defined, 1 fact of a dependency nobody had probed, 1 test that could not pass, 1 wrong reason, 1 cut into chunks (4.), and 1 plan that changed under an approved spec.
 
-**No size below which it finds nothing.** Of the 5 specs of 2 or 3 chunks counted at the split, 4 had a real blocking fault; of the 8 of 8 chunks or more, 7 did.
+**No size below which it finds nothing.** Of the 5 specs of 2 or 3 chunks counted at the split, 4 had a real blocking fault; of the 8 of 8 chunks or more, 7 did. The small ones are all B's: A had none so small.
 
-**The later rounds earn their cost too.** The 37 runs after a task's first cost $24.81. Since 0.6.4 a later round reads only what changed, and in 6 cases it still found a real blocking fault, at least four of them in text the fix had just written or left half done. In A, from 0.7.0 on, 8 second rounds out of 8 found none; in B 4 of 7 did. Nothing in the first round tells which will.
+**The later rounds earn their cost too.** The 37 runs after a task's first cost $24.81. Since 0.6.4 a later round reads only what changed, and in 6 cases it still found a real blocking fault, at least four of them in text the fix had just written or left half done. A spec reviewed anew after its checkpoint had 2 more. In A, from 0.7.0 on, 9 second rounds out of 9 found none; in B 4 of 7 did. Nothing in the first round tells which will.
 
 ### 3. The probe changes the spec in most cases
 
@@ -72,7 +72,7 @@ It raised 55 blocking objections. Five are not faults of the spec (4.). The othe
 **Nobody reviews the chunks.** They are written after the last round, and it shows on both sides:
 
 - The reviewer is told to check the chunks' types and finds the section empty. It made that a blocking objection in 5 specs, in 4 of them the only one of its round. The main agent rejected it each time. Two reports of it are already on the telemetry server.
-- A cut that was wrong went through: one build stopped because a chunk could not be green without the next, one cut was redone by hand before the checkpoint, and one build met a chunk whose files the workflow could not handle (in the backlog). In the one task whose spec came back to review with its chunks written, the reviewer found a blocking fault in them.
+- A cut that was wrong went through: one build stopped because a chunk could not be green without the next, one cut was redone by hand before the checkpoint, and one build met a chunk whose files the workflow could not handle (in the backlog). In 3 tasks a spec came back to review with its chunks written: the reviewer checked them, and found a blocking fault in one and a minor one in another.
 
 ### 5. The plan review: useful, also on revisions
 
@@ -115,18 +115,18 @@ Computed on the 52 tasks; none was tried.
 
 | change | dollars | interruptions | what it loses |
 |---|---|---|---|
-| **a. The build applies its plan revisions**, reviewed before its checkpoint | about $9 | 22, and 13 sessions | the approval of the revision's text on its own |
+| **a. The build applies its plan revisions**, reviewed before its checkpoint | about $9 | up to 22, and 13 sessions | the approval of the revision's text on its own |
 | **b. One split, before the review**, in place of size and split | about $8 | 0; a wrong cut found later costs 2 | the cut is made before the review's fixes, and is updated by hand |
 | c. The size within the spec review | about $11 | 0 | a review spent on a spec that is then split (4.) |
 | d. The split at the build's opening | 0 | 0 | the human approves a spec without its chunks, still unreviewed |
 | e. No spec review under a size | up to $2.22 a spec | adds about 2 for each fault it no longer finds | the faults of 2.: no such size was found |
-| f. No later rounds | $24.81 | adds some | 9 blocking faults, 6 of them since 0.6.4 |
-| g. No plan review of a build's revisions | $11.05 | about 3 | 4 blocking faults |
+| f. No later rounds | $24.81 | adds some | 11 blocking faults, 8 of them since 0.6.4 |
+| g. No plan review of a build's revisions | $11.05 | about 3 | 5 blocking faults, in 4 revisions |
 
 - **a.** counts the $14.28 of 6., less about $0.40 a revision for the same edits at the end of a build, where the main agent's context is large.
 - **b.** counts the size step where the split ran too, less a few cents a spec to keep the chunks in step with the review's fixes.
 
-The two together are about 7% of the planning's dollars and 14% of its interruptions. The 10 stops of the size step (4.) are already gone with 0.8.0.
+The two together are about 7% of the planning's dollars and at most 14% of its interruptions: about 5 of the 22 were not about the revision (a session resumed, a push asked for), and might have come anyway. The 10 stops of the size step (4.) are already gone with 0.8.0.
 
 ## Recommendation
 
