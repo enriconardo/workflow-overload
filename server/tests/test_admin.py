@@ -621,8 +621,20 @@ class RunsSelectors(AdminTest):
         err = self.refused("--per-run", "--json", "--since", "2026-12-01")
         self.assertRegex(err, r"(?<![\[\w-])--(json|per-run)(?!\])")
 
+    def test_per_task_goes_with_since_or_new_only_and_alone(self):
+        for argv in (("--mark", cursor_value(T1, [])),
+                     ("--record", "00000000-0000-4000-8000-000000000000"),
+                     ("--json", "--since", "2026-12-01"),
+                     ("--per-run", "--since", "2026-12-01")):
+            with self.subTest(argv=argv):
+                err = self.refused("--per-task", *argv)
+                self.assertRegex(err, r"(?<![\[\w-])--per-task(?!\])")
 
-HEADER = ["record_id", "version", "task", "outcome", "size", "cost", "wall", "active", "reviews"]
+
+HEADER = ["record_id", "version", "task", "outcome", "size", "cost", "wall", "active", "reviews",
+          "task_id", "resumed", "spec_id", "counted"]
+TASK_HEADER = ["task_id", "runs", "version", "task", "outcome", "size", "cost", "wall", "active",
+               "reviews", "spec_id", "counted"]
 
 
 class RunsPerRun(AdminTest):
@@ -640,7 +652,7 @@ class RunsPerRun(AdminTest):
         # rounded as round() does.
         self.assertEqual(line, [record["record_id"], "0.7.0", "build", "merged",
                                 "5c/12f/+640/-85", "$6.53", "2230s", "1230s",
-                                "step:2,final:1"])
+                                "step:2,final:1", "c9f0f895", "yes", "0b8e4c1a", "3"])
 
     def test_active_is_rounded_not_truncated(self):
         phases = [{"phase": "build/l-chunk", "entries": 5, "active_s": 1210.7, "wall_s": 1830},
@@ -671,10 +683,18 @@ class RunsPerRun(AdminTest):
         del record["reviews"]
         del record["size"]
         del record["phases"][0]["active_s"]
+        del record["resumed"]
+        del record["spec_id"]
+        del record["counted_chunks"]
         self.add(record)
         (line,) = self.per_run("--since", "2026-12-01")
         self.assertEqual(line, [record["record_id"], "0.7.0", "build", "merged",
-                                "?", "?", "2230s", "?", "?"])
+                                "?", "?", "2230s", "?", "?", "c9f0f895", "?", "-", "-"])
+
+    def test_a_run_not_resumed_and_a_spec_of_0_counted_chunks(self):
+        self.add(records.run(resumed={"resumed": False}, counted_chunks=0))
+        (line,) = self.per_run("--since", "2026-12-01")
+        self.assertEqual(line[9:], ["c9f0f895", "no", "0b8e4c1a", "0"])
 
     def test_an_unpriced_model_and_no_tokens(self):
         tokens = records.run()["tokens"]
@@ -708,6 +728,132 @@ class RunsPerRun(AdminTest):
                          [first["record_id"], last["record_id"]])
         self.assertEqual(lines[3], "new runs: 2")
         self.assertEqual(lines[4], "cursor: " + cursor_value(T2, [last["record_id"]]))
+
+
+class RunsPerTask(AdminTest):
+    OTHER = "d1a2b3c4-fb98-4b91-9b5f-0e5b4d2c1a77"
+
+    def per_task(self, *argv):
+        """The lines of runs --per-task, each split on its spaces."""
+        out, _ = self.ok("runs", "--per-task", *argv)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split(), TASK_HEADER, out)
+        return [line.split() for line in lines[1:]]
+
+    def session(self, **fields):
+        """A session that did not end the task: no size, no spec."""
+        record = records.run(**dict({"outcome": "open"}, **fields))
+        for field in ("size", "spec_id", "counted_chunks"):
+            if field not in fields:
+                del record[field]
+        return record
+
+    def test_the_sessions_of_a_task_are_summed(self):
+        self.add(self.session(plugin_version="0.6.4", counted_chunks=4,
+                              reviews=[{"review": "spec", "rounds": [3]},
+                                       {"review": "step", "rounds": [1]}]))
+        self.add(records.without(records.run(), "counted_chunks"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        # Twice $6.5345, 2230s and 1230.5s: the sums are rounded, not the addends.
+        self.assertEqual(line, ["c9f0f895", "2", "0.7.0", "build", "merged", "5c/12f/+640/-85",
+                                "$13.07", "4460s", "2461s", "spec:1,step:3,final:1",
+                                "0b8e4c1a", "4"])
+
+    def test_the_session_that_ended_the_task_gives_its_outcome_whatever_the_order(self):
+        self.add(records.run())
+        self.add(self.session(task="s", plugin_version="0.7.1"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[1:6], ["2", "0.7.0", "build", "merged", "5c/12f/+640/-85"])
+
+    def test_no_session_ended_the_task_the_last_one_stands(self):
+        self.add(self.session(task="s"))
+        self.add(self.session(task="spec", plugin_version="0.7.1"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[1:6], ["2", "0.7.1", "spec", "open", "?"])
+
+    def test_an_abandoned_task_followed_by_an_open_session_is_abandoned(self):
+        self.add(records.run(outcome="abandoned"))
+        self.add(self.session(plugin_version="0.7.1"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[2:5], ["0.7.0", "build", "abandoned"])
+
+    def test_an_earlier_session_s_spec_id_stands(self):
+        self.add(self.session(spec_id=records.SPEC))
+        self.add(records.without(records.run(), "spec_id"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[10], "0b8e4c1a")
+
+    def test_a_plan_does_not_take_the_spec_it_dropped(self):
+        self.add(self.session(task="spec", spec_id=records.SPEC, counted_chunks=9))
+        self.add(self.session(task="plan", outcome="merged"))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[3:5] + line[10:], ["plan", "merged", "-", "-"])
+
+    def test_a_cost_or_an_active_unknown_in_one_session_is_unknown(self):
+        record = records.without(self.session(), "tokens")
+        del record["phases"][0]["active_s"]
+        self.add(record)
+        self.add(records.run())
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[6:9], ["?", "4460s", "?"])
+
+    def test_reviews_missing_in_one_session_count_none(self):
+        self.add(records.without(self.session(), "reviews"))
+        self.add(records.run())
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[9], "step:2,final:1")
+
+    def test_reviews_missing_in_every_session_print_a_question_mark(self):
+        self.add(records.without(records.run(), "reviews"))
+        self.add(records.run(task_id=self.OTHER, reviews=[]))
+        self.assertEqual([line[9] for line in self.per_task("--since", "2026-12-01")], ["?", "-"])
+
+    def test_an_item_is_told_apart_by_its_reviews(self):
+        def of(*names):
+            return [{"review": name, "rounds": [0]} for name in names]
+        cases = ((of("spec", "step"), "item/build"), (of("spec", "final"), "item/spec"),
+                 (of("final"), "item"), (None, "item"))
+        for n, (reviews, _) in enumerate(cases):
+            record = records.run(task="item", task_id="%08d%s" % (n, self.OTHER[8:]))
+            if reviews is None:
+                del record["reviews"]
+            else:
+                record["reviews"] = reviews
+            self.add(record)
+        self.assertEqual([line[3] for line in self.per_task("--since", "2026-12-01")],
+                         [kind for _, kind in cases])
+
+    def test_an_item_s_build_whose_last_session_has_no_step_review(self):
+        self.add(self.session(task="item", reviews=[{"review": "step", "rounds": [1]}]))
+        self.add(records.run(task="item", reviews=[{"review": "final", "rounds": [0]}]))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[3], "item/build")
+
+    def test_tasks_with_the_same_first_8_characters_stay_apart(self):
+        self.add(records.run())
+        self.add(records.run(task_id=records.TASK[:8] + self.OTHER[8:-1] + "0"))
+        self.assertEqual([line[:2] for line in self.per_task("--since", "2026-12-01")],
+                         [["c9f0f895", "1"]] * 2)
+
+    def test_a_bad_review_name_prints_a_question_mark(self):
+        self.add(records.run(reviews=[{"review": "r$", "rounds": [1]},
+                                      {"review": "step", "rounds": [0]}]))
+        (line,) = self.per_task("--since", "2026-12-01")
+        self.assertEqual(line[9], "?:1,step:1")
+
+    def test_with_new_the_lines_then_the_cursor_of_the_runs(self):
+        first, last = self.session(), records.run()
+        self.assertTrue(self.app.store.add(first, T1))
+        self.assertTrue(self.app.store.add(last, T2))
+        out, _ = self.ok("runs", "--per-task", "--new")
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 4, out)
+        self.assertEqual(lines[1].split()[:2], ["c9f0f895", "2"])
+        self.assertEqual(lines[2:], ["new runs: 2",
+                                     "cursor: " + cursor_value(T2, [last["record_id"]])])
+        self.ok("runs", "--mark", lines[3][len("cursor: "):])
+        out, _ = self.ok("runs", "--per-task", "--new")
+        self.assertEqual(out, "new runs: 0\n")
 
 
 class RunsRecord(AdminTest):
