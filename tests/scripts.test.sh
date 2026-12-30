@@ -2977,6 +2977,21 @@ test_read_guard_takes_the_root_for_a_grep_without_a_path() {
   call_allowed Grep '{"pattern":"def","output_mode":"files_with_matches"}'
 }
 
+test_read_guard_denies_a_content_grep_of_a_folder_above_the_root() {
+  rg_project
+  local parent
+  parent="$(dirname "$REPO")"
+  mkdir -p "$parent/elsewhere"
+  call_denied Grep '{"pattern":"def","path":"..","output_mode":"content"}'
+  call_denied Grep "{\"pattern\":\"def\",\"path\":\"$parent\",\"output_mode\":\"content\"}"
+  call_denied Grep '{"pattern":"def","path":"/","output_mode":"content"}'
+  call_denied Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"*.py"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"*.md"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"files_with_matches"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"count"}'
+  call_allowed Grep '{"pattern":"def","path":"../elsewhere","output_mode":"content"}'
+}
+
 test_read_guard_matches_a_grep_glob_on_a_protected_path_s_name_or_path_below() {
   rg_project
   call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md"}'
