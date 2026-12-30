@@ -15,6 +15,7 @@ PLUGIN_FOLDERS = ("skills", "agents", "shared", "scripts", "hooks")
 
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 VERSION = re.compile(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
+SURROGATE = re.compile("[\ud800-\udfff]")     # alone in a text: no UTF-8, so no SQLite column, holds it
 
 MAX_INT = 10 ** 12
 NAME = 100      # a phase, an agent, a script, a model: the plugin's names
@@ -151,6 +152,8 @@ def _check(value, kind, path, problems):
         _, cap, pattern = kind
         if type(value) is not str or len(value) > cap or not value.strip():
             problems.malformed.append(path + ": not a string of at most %d" % cap)
+        elif SURROGATE.search(value):
+            problems.malformed.append(path + ": a lone surrogate")
         elif pattern is not None and not pattern.match(value):
             problems.malformed.append(path + ": bad form")
     elif tag == "enum":
@@ -193,6 +196,8 @@ def validate(record):
     if record.get("schema") not in SCHEMAS or type(record.get("schema")) is not int:
         raise Refused(422, "unknown", "schema: unknown")
     kind = record.get("kind")
+    if type(kind) is not str:
+        raise Refused(400, "malformed", "kind: not a string")
     if kind not in KINDS:
         raise Refused(422, "unknown", "kind: unknown")
     required, optional = KINDS[kind]
