@@ -62,6 +62,10 @@ class Accepts(unittest.TestCase):
     def test_a_word_with_a_slash_that_is_no_path(self):
         schema.validate(records.defect(what="the rule says input/output, the agent did otherwise"))
 
+    def test_a_character_beyond_the_16_bits(self):
+        # JSON escapes it as a pair of surrogates, which the parser joins.
+        schema.validate(json.loads(json.dumps(records.defect(what="the map \U0001f5fa is empty"))))
+
     def test_the_spec_s_counted_chunks_and_id(self):
         record = records.run()
         self.assertEqual((record["counted_chunks"], record["spec_id"]), (3, records.SPEC))
@@ -154,6 +158,18 @@ class RefusesMalformed(unittest.TestCase):
         self.assert_malformed(records.defect(what="x" * 401))
         self.assert_malformed(records.defect(workaround="x" * 201))
         self.assert_malformed(records.defect(rule="x" * 601))
+
+    def test_a_lone_surrogate_in_a_text(self):
+        for field in ("rule", "phase", "agent", "what", "workaround", "os", "model"):
+            with self.subTest(field=field):
+                self.assert_malformed(records.defect(**{field: "a lone \ud800surrogate"}))
+        self.assert_malformed(records.run(config_keys=["test", "\udfff"]))
+
+    def test_a_kind_that_is_not_a_string(self):
+        for kind in ([], {}, 1, None):
+            with self.subTest(kind=kind):
+                self.assert_malformed(records.run(kind=kind))
+        self.assert_malformed(records.without(records.run(), "kind"))
 
     def test_a_list_over_its_cap(self):
         self.assert_malformed(records.run(config_keys=["k"] * 101))

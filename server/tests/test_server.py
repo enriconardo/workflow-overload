@@ -80,6 +80,13 @@ class Records(ServerTest):
         self.assertEqual(status, 400)
         self.assertEqual(self.refusals(), {"unknown": 1, "malformed": 2})
 
+    def test_what_the_database_cannot_take_answers_400(self):
+        for fields in ({"rule": "\ud800"}, {"phase": "\ud800"}, {"agent": "\ud800"},
+                       {"plugin_version": "0.7.0\ud800"}, {"kind": []}):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.post(records.defect(**fields)), 400)
+        self.assertEqual(self.refusals(), {"malformed": 5})
+
     def test_the_filter_answers_400(self):
         self.assertEqual(self.post(records.defect(what="see https://example.com")), 400)
         self.assertEqual(self.refusals(), {"filter": 1})
@@ -104,7 +111,8 @@ class Records(ServerTest):
         self.admin("POST", "/v1/versions/block", {"version": "0.7.0", "note": "wrong phases"})
         self.assertEqual(self.post(records.run()), 410)
         self.assertEqual(self.post(records.run(plugin_version="0.7.1")), 202)
-        self.assertEqual(self.refusals(), {"blocked": 1})
+        self.assertEqual(self.post(records.run(escalations="x")), 410)
+        self.assertEqual(self.refusals(), {"blocked": 2})
 
     def test_unknown_paths_and_methods(self):
         self.assertEqual(self.request("GET", "/v1/records")[0], 405)

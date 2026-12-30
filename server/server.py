@@ -108,7 +108,8 @@ class App:
         except (ValueError, RecursionError):
             return 400, "malformed"
         version = record.get("plugin_version") if isinstance(record, dict) else None
-        if isinstance(version, str) and self.store.is_blocked(version):
+        if (isinstance(version, str) and schema.VERSION.match(version)
+                and self.store.is_blocked(version)):
             return 410, "blocked"
         try:
             schema.validate(record)
