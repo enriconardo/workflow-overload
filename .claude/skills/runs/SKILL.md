@@ -35,7 +35,7 @@ Run each command of this skill from the repository's root, alone and as written 
 
 Cursor: <cursor>. Previous note: <its name, or none>.
 Runs: <n>, of <n> tasks; per task: <task> <count>, … (analysed: <tasks>).
-Limit: refusals, guard_denies and escalations read only in the <opened> runs opened; <unknown> cells `?` left out of the medians; a task with sessions in an earlier round is summed over this round's only (<n> tasks whose every run has `resumed` `yes`).
+Limit: refusals, guard_denies and escalations read only in the <opened> runs opened; <unknown> cells `?` left out of the medians; a task with sessions in an earlier round is summed over this round's only, and the tables do not show which.
 Baseline: <compared with the runs kept since <its oldest version>, or none: every run kept is new>.
 
 ## Previous hypotheses
