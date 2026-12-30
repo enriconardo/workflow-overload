@@ -203,7 +203,8 @@ def expand_braces(glob):
 
 
 def split_patterns(glob):
-    """The patterns Claude Code's Grep makes of its `glob`: split on whitespace and on commas outside braces."""
+    """The patterns Claude Code's Grep makes of its `glob`: split on whitespace and on commas outside braces.
+    ripgrep takes one that starts with `#` as a comment."""
     out = []
     for word in glob.split():
         depth, part = 0, ""
@@ -215,11 +216,16 @@ def split_patterns(glob):
             depth = max(0, depth + (char == "{") - (char == "}"))
             part += char
         out.append(part)
-    return [p for p in out if p]
+    return [p for p in out if p and not p.startswith("#")]
 
 
-def pattern_matches(pattern, below):
-    """Whether one ripgrep glob matches the path below the folder searched: the bare name only without a slash."""
+def pattern_matches(pattern, below, folder):
+    """Whether one ripgrep glob matches the path below the folder searched: its bare name
+    only without a slash, one at the end apart, which takes folders alone."""
+    if pattern.endswith("/"):
+        if not folder:
+            return False
+        pattern = pattern[:-1]
     subject = below if "/" in pattern else below.rsplit("/", 1)[-1]
     if pattern.startswith("/"):
         pattern = pattern[1:]
@@ -228,12 +234,21 @@ def pattern_matches(pattern, below):
 
 def glob_hits(glob, below):
     """Whether a Grep `glob` searches the path below the folder: the last pattern that
-    matches decides, a leading `!` excluding; with none, only exclusions let it in."""
+    matches decides, a leading `!` excluding, a folder with all it holds; with none,
+    only exclusions let the file in."""
     patterns = split_patterns(glob)
-    for pattern in reversed(patterns):
-        if pattern_matches(pattern[pattern.startswith("!"):], below):
-            return not pattern.startswith("!")
-    return all(p.startswith("!") for p in patterns)
+
+    def last_match(path, folder):
+        for pattern in reversed(patterns):
+            if pattern_matches(pattern[pattern.startswith("!"):], path, folder):
+                return pattern
+        return ""
+
+    parts = below.split("/")
+    if any(last_match("/".join(parts[:i]), True).startswith("!") for i in range(1, len(parts))):
+        return False
+    last = last_match(below, False)
+    return not last.startswith("!") if last else all(p.startswith("!") for p in patterns)
 
 
 def named_in(command, rel, root):

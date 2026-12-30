@@ -3385,6 +3385,21 @@ test_read_guard_matches_a_grep_glob_with_a_slash_on_the_path_only() {
   call_denied Grep '{"pattern":"def","output_mode":"content","glob":"**/a.py"}'
 }
 
+test_read_guard_skips_what_is_under_a_folder_a_grep_glob_excludes() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.py !src/"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src,*.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!src/ src/ *.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.py !a.py/"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!tests/"}'
+}
+
+test_read_guard_takes_a_grep_glob_starting_with_a_hash_as_a_comment() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"#a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"#a.py *.md"}'
+}
+
 # ripgrep runs from the folder searched, so a glob with a slash starts there.
 test_read_guard_anchors_a_grep_glob_to_the_folder_searched() {
   rg_project
