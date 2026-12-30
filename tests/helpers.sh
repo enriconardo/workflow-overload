@@ -236,13 +236,32 @@ t_hook() {
     CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/telemetry.sh" "$1"
 }
 
+# t_clock: from here on, `date -u`, the clock of the events and of t_call,
+# starts an hour ago and advances one second at each reading. The real one
+# steps in a container, which can move a call to another phase.
+t_clock() {
+  local real
+  real="$(command -v date)"
+  mkdir -p "$WORK/bin"
+  echo "$(($(date +%s) - 3600))" >"$WORK/clock"
+  cat >"$WORK/bin/date" <<SH
+#!/usr/bin/env bash
+[[ "\$1" == -u ]] || exec "$real" "\$@"
+seconds=\$((\$(cat "$WORK/clock") + 1))
+echo "\$seconds" >"$WORK/clock"
+python3 -c 'import sys, time; print(time.strftime(sys.argv[2][1:], time.gmtime(int(sys.argv[1]))))' "\$seconds" "\$2"
+SH
+  chmod +x "$WORK/bin/date"
+  export PATH="$WORK/bin:$PATH"
+}
+
 # t_call <transcript> <message id> [<agent's tool use id>]: appends an API
-# call of 1,000 tokens at the present time, launching an agent if given.
+# call of 1,000 tokens at the time `date` gives, launching an agent if given.
 t_call() {
   mkdir -p "$(dirname "$1")"
-  python3 - "$@" >>"$1" <<'PY'
-import datetime, json, sys
-now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+  python3 - "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$@" >>"$1" <<'PY'
+import json, sys
+now = sys.argv.pop(1)
 uses = [{"type": "tool_use", "id": sys.argv[3], "name": "Agent", "input": {}}] if len(sys.argv) > 3 else []
 print(json.dumps({"type": "assistant", "timestamp": now, "version": "2.1.334", "message": {
     "id": sys.argv[2], "model": "claude-opus-5-5", "content": uses,

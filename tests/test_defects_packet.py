@@ -75,6 +75,7 @@ class Repo:
     def __init__(self, path):
         self.path = path
         self.hours = 0
+        self.writes = 0
         self.sha = {}
         self.git("init", "-q", "-b", "main")
         self.write("README.md", "readme 0\n")
@@ -141,6 +142,10 @@ class Repo:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(text)
+        # A time of its own for each write: git takes a file of the same size
+        # and time for unchanged, and the clock of a container steps back.
+        self.writes += 1
+        os.utime(path, (1767225600 + self.writes,) * 2)
         self.git("add", rel)
 
     def version(self, v):
