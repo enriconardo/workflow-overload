@@ -3420,6 +3420,9 @@ test_read_guard_s_double_star_in_a_name_of_a_grep_glob_stops_at_a_slash() {
   call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"src/**.py"}'
   call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src/**"}'
   call_denied Grep '{"pattern":"def","output_mode":"content","glob":"src/**/m.py"}'
+  # Within braces, the end of an alternative ends the part too, its start does not.
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src/**,lib/**}.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!{**,x}/m.py"}'
 }
 
 test_read_guard_drops_an_empty_alternative_of_a_grep_glob() {
@@ -3437,16 +3440,19 @@ test_read_guard_refuses_a_grep_glob_that_either_split_of_braces_lets_in() {
   call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.{txt,md},*.rst"}'
 }
 
-# git's glob: `**` in a name stops at a slash, a backslash escapes.
+# git's glob: `**` in a name stops at a slash, at the glob's end apart; a
+# backslash escapes.
 test_read_guard_reads_a_double_star_and_a_backslash_of_tests_glob_as_git_does() {
-  set_config tests_glob 'src/**.py, lib/a\.py'
+  set_config tests_glob 'src/**.py, lib/a\.py, e2e**'
   # shellcheck disable=SC2016 # backticks of the spec's text
-  rg_project '- [ ] 2. Read (test-first): `src/a.py`, `src/pkg/m.py`, `lib/a.py`; cases: 22'
-  mkdir -p lib
+  rg_project '- [ ] 2. Read (test-first): `src/a.py`, `src/pkg/m.py`, `lib/a.py`, `e2e/unit/t.py`; cases: 22'
+  mkdir -p lib e2e/unit
+  printf 'def t():\n    return 1\n' >e2e/unit/t.py
   printf 'def a():\n    return 1\n' >lib/a.py
   git add -A && git commit -qm "test(greet): lib"
   read_allowed "$REPO/src/a.py" "" "" "matched by src/**.py"
   read_allowed "$REPO/lib/a.py" "" "" 'matched by lib/a\.py'
+  read_allowed "$REPO/e2e/unit/t.py" "" "" "matched by e2e**"
   read_denied "$REPO/src/pkg/m.py"
 }
 

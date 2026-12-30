@@ -91,9 +91,12 @@ def glob_compile(glob, ripgrep):
         if glob.startswith("**/", i) and (opens or not ripgrep):
             out += "(?:.*/)?"
             i += 3
-        elif glob[i:] == "**" and opens:
+        elif glob[i:] == "**" and opens or not ripgrep and re.match(r"\*\*+\Z", glob[i:]):
             out += ".*"
-            i += 2
+            i = len(glob)
+        elif glob[i] == "\0":
+            out += ".*"
+            i += 1
         elif glob[i] == "*":
             out += "[^/]*"
             while glob[i:i + 1] == "*":
@@ -240,6 +243,11 @@ def pattern_matches(pattern, below, folder):
     subject = below if "/" in pattern else below.rsplit("/", 1)[-1]
     if pattern.startswith("/"):
         pattern = pattern[1:]
+    if "{" in pattern:
+        # ripgrep reads `**` before it expands the braces: one that ends an alternative
+        # crosses slashes (NUL, for glob_compile) after a slash, and is a `*` alone.
+        pattern = re.sub(r"/\*\*(?=[,}])", "/\0", pattern)
+        pattern = re.sub(r"(?<=[{,])\*\*(?=[,}])", "*", pattern)
     return any(glob_regex(one, ripgrep=True).match(subject) for one in expand_braces(pattern))
 
 
