@@ -49,6 +49,7 @@ Mark each finding, blocking or not, with how you know it:
 
 - **Leave the repository as you found it.** You report; others fix. No edits, commits or pushes, and no `checkout`, `switch`, `stash` or `reset`: an older version is `git show <rev>:<path>`.
 - **Confirm a suspicion by running it**: an existing test, or a probe that writes nothing in the repository, through the project's command prefix. A suspicion you could not confirm goes under *Not verified*.
+- **No mutants where a step review ran them.** In a build of a spec with more than one chunk, do not break the code to see whether a test fails, except for the tests added or changed outside the chunks' commits, which no step review saw. That a bug fix's test fails without the fix is always yours to check.
 - **Skip what verify checks**: format, lint, types, whether the tests pass.
 - **If you find nothing, say so.** Invented minor findings waste the human's time.
 
