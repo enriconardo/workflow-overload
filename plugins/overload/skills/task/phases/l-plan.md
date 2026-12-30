@@ -36,7 +36,7 @@ The cases that prove the behavior, each one line: input, expected result.
 The files that describe this behavior and change with it (a README, API docs, a guide), or none.
 
 ## Plan revisions
-For an item of a plan only: each change the reviews found that later items need, a line each, or none. The build's checkpoint proposes them.
+For an item of a plan only: each change the reviews found that later items need, a line each, or none. The build writes them into the plan before its checkpoint.
 
 ## Chunks
 - [ ] 1. <title> (test-first | no test-first | tests only): the files, the test cases it covers[; signatures: the existing declarations whose signature changes][; dependencies: the packages it adds][; inputs: those its code must match as they are]
@@ -44,7 +44,7 @@ For an item of a plan only: each change the reviews found that later items need,
 
 **The spec of a plan's item** (the journal's `plan` and `item`) builds that item and no more. It cites by ID the requirements the item covers, in *What* and *Test cases*; for a requirement the item closes, a test case proves it across the items, which the test-author writes before the code like any other. Its *Docs* names the plan when the item changes how one of its acceptance steps is run. Where the plan cites a draft for the item, a spec dropped when it was turned into the plan, start from it at a path of your own: a dropped file never goes back.
 
-**What the build needs from the journal** goes in the spec before each spec review round, so that the reviewer judges it too: the human's decisions and rulings that bear on the code, in *Decisions*, marked as theirs with their words; a ruling on one chunk, in that chunk's line.
+**What the build needs from the journal** goes in the spec before each spec review round, so that the reviewer judges it too: the human's decisions and rulings that bear on the code, in *Decisions*, marked as theirs with their words; a ruling on one chunk, in that chunk's line. On an item of the plan, each `revision:` line of the log goes in *Plan revisions*, those of an S turned L included: the build reads the spec, and the journal goes with the merge.
 
 `depends_on` names the files the chunks name and those of the explorer's map, so that a build can tell whether main changed them since the approval. Write it with the chunks (5). A dependency no file holds (a contract with another system, the behavior of a service or a library) goes in *Decisions*, in words: no script sees it change, and the build shows it to the human when main has moved.
 
@@ -93,4 +93,4 @@ The human approves the spec and picks the lessons and backlog items to keep, or 
 
 ## 8. Commit the spec
 
-Set `status: approved`, then verify and commit the spec, its decision record and its inputs. On an item whose tier the human changed from the plan's estimate, at its triage or by turning L, the same commit corrects the estimate in the item's line of the plan, and nothing else there. The commit moves the phase to `close/check`: go on with `shared/close.md` from 1. On a task of docs only, its verify moves the phase on to the writing of the lessons and backlog items the human picked, with no final review; a task that holds more has the whole close.
+On an item of the plan, first copy into *Plan revisions* each `revision:` line of the log not there yet. Set `status: approved`, then verify and commit the spec, its decision record and its inputs. On an item whose tier the human changed from the plan's estimate, at its triage or by turning L, the same commit corrects the estimate in the item's line of the plan, and nothing else there. The commit moves the phase to `close/check`: go on with `shared/close.md` from 1. On a task of docs only, its verify moves the phase on to the writing of the lessons and backlog items the human picked, with no final review; a task that holds more has the whole close.

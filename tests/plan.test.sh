@@ -241,7 +241,7 @@ test_status_shows_the_open_plan_and_the_command_of_its_next_item() {
   [[ "$out" == *"- open plan: $PLAN, refused:"*"item 2 names GREET-03"* ]] || fail "$out"
 }
 
-test_integrate_an_s_item_needs_its_tick_and_no_other_item_changed() {
+test_integrate_an_s_item_needs_its_tick_and_ticks_no_other_item() {
   plan_on_main
   open_item S feature/greet/name 1 >/dev/null
   verified_commit "Name."
@@ -249,7 +249,7 @@ test_integrate_an_s_item_needs_its_tick_and_no_other_item_changed() {
   tick_item 1
   tick_item 2
   verified_change 'docs(greet): tick'
-  expect_fail "the task changes item 2 of $PLAN: a revision of the plan goes through /overload:task $PLAN" integrate_now
+  expect_refusal "the task ticks item 2 of $PLAN, which is not its own: the task that ends an item ticks it."
   sed -i.bak 's/^- \[x\] 2\./- [ ] 2./' "$PLAN" && rm "$PLAN.bak"
   verified_change 'docs(greet): untick 2'
   out="$(integrate_now)"
@@ -318,6 +318,377 @@ test_integrate_a_build_of_an_item_needs_its_tick() {
   verified_change 'docs(greet): tick item 1'
   out="$(integrate_now)"
   [[ "$out" == *"integrated"* ]] || fail "$out"
+}
+
+# The revision of the plan that the task ending an item writes: an S on an
+# item, or the build of an item's spec.
+
+# add_item <line>: an item added after item 2.
+add_item() {
+  printf '%s\n' "$1" >"$WORK/item"
+  sed -i.bak "/^- \[.\] 2\./r $WORK/item" "$PLAN" && rm "$PLAN.bak"
+}
+
+change_item_2() {
+  sed -i.bak 's/the default name;/the default name, from the config;/' "$PLAN" && rm "$PLAN.bak"
+}
+
+remove_item_2() {
+  sed -i.bak '/^- \[ \] 2\./d' "$PLAN" && rm "$PLAN.bak"
+}
+
+# plan_of_three_on_main: the plan with a third item that closes GREET-02, so
+# that item 2 can go.
+plan_of_three_on_main() {
+  write_plan approved
+  add_item "- [ ] 3. Docs (S estimated): the README; covers GREET-02; closes GREET-02; depends on 1"
+  bash "$SCRIPTS/plan.sh" check "$PLAN" >/dev/null || fail "the plan of three items is refused"
+  git add -A && git commit -qm "docs(greet): plan"
+}
+
+# expect_refusal <text>: integrate refuses with the text, main left as it was.
+expect_refusal() {
+  local before
+  before="$(git rev-parse main)"
+  expect_fail "$1" integrate_now
+  expect_eq "$(git rev-parse main)" "$before" "main moved on a refusal"
+}
+
+# expect_integrated: integrate takes the branch, and main holds its plan.
+expect_integrated() {
+  local out want
+  want="$(cat "$PLAN")"
+  out="$(integrate_now 2>&1)" || fail "$out"
+  [[ "$out" == *"integrated"* ]] || fail "$out"
+  expect_eq "$(git show "main:$PLAN")" "$want"
+}
+
+# revise_and_add: item 2's text changed and item 3 added, item 1 ticked.
+revise_and_add() {
+  change_item_2
+  add_item "- [ ] 3. Polish (S estimated): polish; depends on —"
+  tick_item 1
+  bash "$SCRIPTS/plan.sh" check "$PLAN" >/dev/null || fail "the revised plan is refused"
+  verified_change 'docs(greet): revise the plan'
+}
+
+# expect_three_items_on_main: what revise_and_add wrote, on main.
+expect_three_items_on_main() {
+  local plan
+  plan="$(git show "main:$PLAN")"
+  [[ "$plan" == *"- [x] 1. Name"* ]] || fail "$plan"
+  [[ "$plan" == *"- [ ] 2. Default (L estimated): the default name, from the config;"* ]] || fail "$plan"
+  [[ "$plan" == *"- [ ] 3. Polish (S estimated): polish;"* ]] || fail "$plan"
+}
+
+test_integrate_an_ending_s_item_takes_its_plan_revision() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  revise_and_add
+  expect_integrated
+  expect_three_items_on_main
+}
+
+test_integrate_an_ending_build_takes_its_plan_revision() {
+  item_spec_on_main
+  bash "$SCRIPTS/branch.sh" --build feature/greet/build .workflow/specs/s.md >/dev/null
+  item_spec "done" 1 x
+  verified_change 'feat(greet): name'
+  revise_and_add
+  expect_integrated
+  expect_three_items_on_main
+}
+
+test_integrate_an_ending_build_ticks_no_other_item() {
+  item_spec_on_main
+  bash "$SCRIPTS/branch.sh" --build feature/greet/build .workflow/specs/s.md >/dev/null
+  item_spec "done" 1 x
+  verified_change 'feat(greet): name'
+  tick_item 1
+  tick_item 2
+  verified_change 'docs(greet): tick items 1 and 2'
+  expect_refusal "the task ticks item 2 of $PLAN, which is not its own: the task that ends an item ticks it."
+}
+
+test_integrate_an_ending_task_removes_an_item_nobody_started() {
+  plan_of_three_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  expect_integrated
+  [[ "$(git show "main:$PLAN")" != *"2. Default"* ]] || fail "item 2 is still on main"
+}
+
+test_integrate_an_ending_task_ticks_no_item_it_adds() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  add_item "- [x] 3. Polish (S estimated): polish; depends on —"
+  tick_item 1
+  verified_change 'docs(greet): add item 3 ticked'
+  expect_refusal "the task ticks item 3 of $PLAN, which is not its own: the task that ends an item ticks it."
+}
+
+test_integrate_an_ending_task_refuses_an_item_open_on_another_branch() {
+  plan_of_three_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  # branch.sh opens one item at a time: the other branch and its record by hand.
+  git branch feature/greet/default
+  printf '%s\t2\ttask\n' "$PLAN" >.git/overload/items/feature/greet/default
+  change_item_2
+  tick_item 1
+  verified_change 'docs(greet): change item 2'
+  expect_refusal "item 2 of $PLAN is open on branch feature/greet/default: a revision changes no item a task works."
+  remove_item_2
+  verified_change 'docs(greet): remove item 2'
+  expect_refusal "item 2 of $PLAN is open on branch feature/greet/default: a revision changes no item a task works."
+}
+
+test_integrate_an_ending_task_changes_an_item_beside_another_open_on_a_branch() {
+  plan_of_three_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  # Item 3 is open, its branch and record by hand; the revision changes item 2.
+  git branch feature/greet/docs
+  printf '%s\t3\ttask\n' "$PLAN" >.git/overload/items/feature/greet/docs
+  change_item_2
+  tick_item 1
+  verified_change 'docs(greet): change item 2'
+  expect_integrated
+}
+
+test_integrate_a_revision_task_changes_an_item_beside_another_open_on_a_branch() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  rm .workflow/journal.md
+  git switch -q main
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  change_item_2
+  at_checkpoint p/checkpoint >/dev/null
+  expect_integrated
+}
+
+# A spec whose path git quotes in a listing without -z.
+ACCENTED_SPEC=.workflow/specs/caffè.md
+
+# item_2_s_spec_on_main [<status>] [<path>]: item 2's spec, committed on the
+# branch checked out, which is main.
+item_2_s_spec_on_main() {
+  local path="${2:-.workflow/specs/s.md}"
+  item_spec "${1:-approved}" 2
+  [[ "$path" == .workflow/specs/s.md ]] || mv .workflow/specs/s.md "$path"
+  git add "$path" && git commit -qm "docs(greet): item 2's spec"
+}
+
+# s_item_before_item_2_s_spec [<status>] [<path>]: an S on item 1, opened
+# before main holds item 2's spec, which it takes in with sync.sh.
+s_item_before_item_2_s_spec() {
+  plan_of_three_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  git switch -q main
+  item_2_s_spec_on_main "$@"
+  git switch -q feature/greet/name
+  bash "$SCRIPTS/sync.sh" >/dev/null
+  verified_change "Merge branch 'main'"
+}
+
+test_integrate_an_ending_task_removes_no_item_with_an_approved_spec() {
+  s_item_before_item_2_s_spec
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  expect_refusal "item 2 of $PLAN goes, and main holds its spec .workflow/specs/s.md approved: a task of its own removes it, /overload:task $PLAN."
+}
+
+# item_3_s_spec_on_main [<path>]: the approved spec of item 3, committed on the
+# branch checked out, which is main.
+item_3_s_spec_on_main() {
+  local path="${1:-.workflow/specs/s.md}"
+  item_spec approved 3
+  [[ "$path" == .workflow/specs/s.md ]] || mv .workflow/specs/s.md "$path"
+  git add "$path" && git commit -qm "docs(greet): item 3's spec"
+}
+
+test_integrate_an_ending_task_removes_an_item_beside_another_item_s_approved_spec() {
+  plan_of_three_on_main
+  # branch.sh opens no item beside a started one: item 3's spec reaches main
+  # after the S opens.
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  git switch -q main
+  item_3_s_spec_on_main
+  git switch -q feature/greet/name
+  bash "$SCRIPTS/sync.sh" >/dev/null
+  verified_change "Merge branch 'main'"
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  expect_integrated
+  [[ "$(git show "main:$PLAN")" != *"2. Default"* ]] || fail "item 2 is still on main"
+}
+
+test_integrate_an_ending_task_removes_an_item_whose_spec_is_dropped() {
+  s_item_before_item_2_s_spec dropped
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  expect_integrated
+  [[ "$(git show "main:$PLAN")" != *"2. Default"* ]] || fail "item 2 is still on main"
+}
+
+test_integrate_an_ending_task_removes_no_item_with_an_approved_spec_at_a_non_ascii_path() {
+  s_item_before_item_2_s_spec approved "$ACCENTED_SPEC"
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  expect_refusal "item 2 of $PLAN goes, and main holds its spec $ACCENTED_SPEC approved: a task of its own removes it, /overload:task $PLAN."
+}
+
+test_integrate_a_revision_task_removes_no_item_without_dropping_its_spec_at_a_non_ascii_path() {
+  plan_of_three_on_main
+  item_2_s_spec_on_main approved "$ACCENTED_SPEC"
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  remove_item_2
+  at_checkpoint p/checkpoint >/dev/null
+  expect_refusal "item 2 of $PLAN goes, and main holds its spec $ACCENTED_SPEC approved: drop it in this task"
+}
+
+test_integrate_a_revision_task_edits_no_spec_of_another_item_at_a_non_ascii_path() {
+  plan_of_three_on_main
+  item_3_s_spec_on_main "$ACCENTED_SPEC"
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  change_item_2
+  printf '\nOne more line.\n' >>"$ACCENTED_SPEC"
+  at_checkpoint p/checkpoint >/dev/null
+  expect_refusal "the task changes $ACCENTED_SPEC, which is not the spec of an item it changes or removes"
+}
+
+test_integrate_a_revision_task_only_drops_a_removed_item_s_spec_at_a_non_ascii_path() {
+  plan_of_three_on_main
+  item_2_s_spec_on_main approved "$ACCENTED_SPEC"
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  remove_item_2
+  drop_doc "$ACCENTED_SPEC"
+  at_checkpoint p/checkpoint >/dev/null
+  expect_refusal "the task changes $ACCENTED_SPEC, which it may only drop, with its reason"
+}
+
+test_integrate_a_revision_task_drops_a_removed_item_s_spec_at_a_non_ascii_path() {
+  plan_of_three_on_main
+  item_2_s_spec_on_main approved "$ACCENTED_SPEC"
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  remove_item_2
+  drop_doc "$ACCENTED_SPEC" "Item 2 of the plan is gone."
+  at_checkpoint p/checkpoint >/dev/null
+  expect_integrated
+  expect_eq "$(git show "main:$ACCENTED_SPEC" | sed -n 2p)" "status: dropped"
+}
+
+test_integrate_a_drop_of_the_plan_leaves_no_spec_approved_at_a_non_ascii_path() {
+  plan_on_main
+  item_2_s_spec_on_main approved "$ACCENTED_SPEC"
+  change_task D docs/greet/drop "$PLAN" >/dev/null
+  drop_doc "$PLAN" "Greeting moves to another service."
+  at_checkpoint d/checkpoint >/dev/null
+  close_docs_only
+  expect_refusal "dropping $PLAN drops the approved spec of its item 2, $ACCENTED_SPEC: drop it in this task"
+}
+
+# lose_spec_of_main <path>: the blob of main's <path> gone from the object
+# store, so that nothing reads the spec there.
+lose_spec_of_main() {
+  local blob
+  blob="$(git rev-parse "main:$1")"
+  rm ".git/objects/${blob:0:2}/${blob:2}"
+  if git cat-file -e "$blob" 2>/dev/null; then fail "main's $1 can still be read"; fi
+}
+
+test_integrate_an_ending_task_refuses_when_it_cannot_read_a_spec_of_main() {
+  s_item_before_item_2_s_spec
+  remove_item_2
+  tick_item 1
+  verified_change 'docs(greet): remove item 2'
+  lose_spec_of_main .workflow/specs/s.md
+  expect_refusal "cannot read the specs of main."
+}
+
+test_integrate_a_revision_task_refuses_when_it_cannot_read_a_spec_of_main() {
+  plan_of_three_on_main
+  item_2_s_spec_on_main
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  remove_item_2
+  at_checkpoint p/checkpoint >/dev/null
+  lose_spec_of_main .workflow/specs/s.md
+  expect_refusal "cannot read the specs of main."
+}
+
+test_integrate_an_ending_task_changes_an_item_with_an_approved_spec() {
+  s_item_before_item_2_s_spec
+  change_item_2
+  tick_item 1
+  verified_change 'docs(greet): change item 2'
+  expect_integrated
+  expect_eq "$(git show main:.workflow/specs/s.md | sed -n 2p)" "status: approved"
+}
+
+test_integrate_an_ending_task_changes_no_ticked_item() {
+  plan_on_main
+  tick_item 1
+  git commit -qam "feat(greet): item 1"
+  open_item S feature/greet/default 2 >/dev/null
+  verified_commit "Default."
+  sed -i.bak 's/greet by name;/greet by full name;/' "$PLAN" && rm "$PLAN.bak"
+  tick_item 2
+  verified_change 'docs(greet): change item 1'
+  expect_refusal "item 1 is ticked and the revision changes it"
+}
+
+test_integrate_an_ending_task_numbers_its_new_items_after_the_last() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  add_item "- [ ] 5. Polish (S estimated): polish; depends on —"
+  tick_item 1
+  verified_change 'docs(greet): add item 5'
+  expect_refusal "item 5 is new: the new items take 3 and on, one after the other"
+}
+
+test_integrate_an_ending_task_still_needs_its_tick_beside_a_revision() {
+  plan_on_main
+  open_item S feature/greet/name 1 >/dev/null
+  verified_commit "Name."
+  change_item_2
+  verified_change 'docs(greet): change item 2'
+  expect_refusal "item 1 of $PLAN is not ticked: the task's last commit ticks it"
+}
+
+test_integrate_an_item_s_spec_task_leaves_the_plan_s_revisions_to_its_build() {
+  plan_on_main
+  open_item L feature/greet/name 1 >/dev/null
+  item_spec approved 1
+  bash "$SCRIPTS/journal.sh" set spec .workflow/specs/s.md
+  out="$(at_checkpoint l/checkpoint)"
+  [[ "$out" == *"phase: close/check"* ]] || fail "$out"
+  change_item_2
+  verified_change 'docs(greet): change item 2'
+  expect_refusal "the task changes item 2 of $PLAN: an item's spec task leaves the plan's revisions to its build, in the spec's Plan revisions."
+  sed -i.bak 's/the default name, from the config;/the default name;/' "$PLAN" && rm "$PLAN.bak"
+  add_item "- [ ] 3. Polish (S estimated): polish; depends on —"
+  verified_change 'docs(greet): add item 3'
+  expect_refusal "the task changes item 3 of $PLAN: an item's spec task leaves the plan's revisions to its build, in the spec's Plan revisions."
+}
+
+test_integrate_a_revision_task_adds_no_item_already_ticked() {
+  plan_on_main
+  change_task P docs/greet/revise "$PLAN" >/dev/null
+  add_item "- [x] 3. Polish (S estimated): polish; depends on —"
+  at_checkpoint p/checkpoint >/dev/null
+  expect_refusal "ticks item 3"
 }
 
 test_restart_keeps_the_item_of_an_s_item_turning_l() {

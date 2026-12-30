@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 branch: feature/skill/build-plan-revisions
 inputs: none
 depends_on: plugins/overload/scripts/integrate.sh, plugins/overload/scripts/spec.py, plugins/overload/scripts/lib.sh, plugins/overload/scripts/commit.sh, plugins/overload/scripts/sync.sh, plugins/overload/scripts/journal.sh, plugins/overload/scripts/telemetry.py, plugins/overload/shared/close.md, plugins/overload/shared/rules.md, plugins/overload/shared/escalate.md, plugins/overload/shared/resume.md, plugins/overload/shared/review-rounds.md, plugins/overload/skills/task/SKILL.md, plugins/overload/skills/task/phases/change.md, plugins/overload/skills/task/phases/plan.md, plugins/overload/skills/task/phases/l-plan.md, plugins/overload/skills/build/SKILL.md, plugins/overload/skills/build/phases/l-chunk.md, plugins/overload/agents/plan-reviewer.md, README.md, tests/plan.test.sh, tests/test_telemetry.py, tests/scripts.test.sh, .workflow/backlog.md
@@ -122,6 +122,6 @@ Existing: `test_integrate_an_s_item_needs_its_tick_and_no_other_item_changed` ti
 
 ## Chunks
 
-- [ ] 1. `integrate.sh` accepts an ending task's plan revision, with its refusals (test-first): plugins/overload/scripts/integrate.sh (block and header comment), tests/plan.test.sh (`test_integrate_an_s_item_needs_its_tick_and_no_other_item_changed` included, its assertion and its name); cases 1 to 12
-- [ ] 2. `checkpoints()` counts `close/revision` after a checkpoint as changes (test-first): plugins/overload/scripts/telemetry.py, tests/test_telemetry.py; case 13
-- [ ] 3. The ending task writes its revisions into the plan at its close (no test-first): plugins/overload/shared/close.md, plugins/overload/shared/plan-revision.md (new), plugins/overload/shared/rules.md, plugins/overload/shared/escalate.md, plugins/overload/shared/resume.md, plugins/overload/shared/review-rounds.md, plugins/overload/agents/plan-reviewer.md, plugins/overload/skills/task/SKILL.md, plugins/overload/skills/task/phases/change.md, plugins/overload/skills/task/phases/l-plan.md, README.md; no new case, the existing tests of the phases' and files' names stay green
+- [x] 1. `integrate.sh` accepts an ending task's plan revision, with its refusals (test-first): plugins/overload/scripts/integrate.sh (block and header comment), tests/plan.test.sh (`test_integrate_an_s_item_needs_its_tick_and_no_other_item_changed` included, its assertion and its name); cases 1 to 12
+- [x] 2. `checkpoints()` counts `close/revision` after a checkpoint as changes (test-first): plugins/overload/scripts/telemetry.py, tests/test_telemetry.py; case 13
+- [x] 3. The ending task writes its revisions into the plan at its close (no test-first): plugins/overload/shared/close.md, plugins/overload/shared/plan-revision.md (new), plugins/overload/shared/rules.md, plugins/overload/shared/escalate.md, plugins/overload/shared/resume.md, plugins/overload/shared/review-rounds.md, plugins/overload/agents/plan-reviewer.md, plugins/overload/skills/task/SKILL.md, plugins/overload/skills/task/phases/change.md, plugins/overload/skills/task/phases/l-plan.md, README.md; no new case, the existing tests of the phases' and files' names stay green

@@ -115,6 +115,18 @@ class Fields(unittest.TestCase):
         self.assertEqual(record["checkpoints"], {"go": 1, "changes": 1, "back_to": ["l/spec"]})
         self.assertEqual(record["size"], {"chunks": 0, "files": 2, "added": 10, "removed": 1})
 
+    def test_a_revision_after_a_checkpoint_counts_as_changes(self):
+        made = make([
+            event(0, "command", name="build"),
+            event(1, "task_open", A, kind="build", phase="close/check"),
+            event(2, "phase", A, kind="build", name="close/checkpoint"),
+            event(4, "phase", A, kind="build", name="close/revision"),
+            event(6, "phase", A, kind="build", name="close/checkpoint"),
+            event(8, "phase", A, kind="build", name="close/write"),
+            event(9, "merged", A, kind="build", chunks=1, files=2, added=10, removed=1),
+        ])
+        self.assertEqual(made[A]["checkpoints"], {"go": 1, "changes": 1, "back_to": ["close/revision"]})
+
     def test_reviews_refusals_denies_and_the_red_check(self):
         made = make([
             event(0, "command", name="build"),

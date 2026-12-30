@@ -13,20 +13,22 @@ set -euo pipefail
 # draft turned into a plan (the journal's `draft`) is committed, new to
 # main, dropped with its reason, and names its plan and item well, or
 # neither. A plan task brings its plan approved, in format, no item ticked,
-# no other plan open on main, and no spec but its draft. A task on an item
-# of the plan changes no other item, which only a revision does, and leaves
-# its item ticked, but for the task of an L item's spec, whose build ticks
-# it. An acceptance (/overload:build <plan>) leaves every step of the plan
-# with its outcome, passed or failed, and the plan done when every step
-# passed, approved otherwise; it changes no item, and every item is ticked,
-# a revision merged meanwhile included; it changes no spec, and no plan but
-# its own. A change of a decision main holds (the journal's `change`) changes
+# no other plan open on main, and no spec but its draft. The task that ends
+# an item of the plan, an S or the build of its spec, leaves its item ticked
+# and may revise the others as `spec.py revision` allows: it ticks none,
+# changes none another branch works, and removes none whose spec main holds
+# approved. The task of an L item's spec, whose build ticks it, changes no
+# other item. An acceptance (/overload:build <plan>) leaves every step of the
+# plan with its outcome, passed or failed, and the plan done when every step
+# passed, approved otherwise; it changes no item, and every item is ticked, a
+# revision merged meanwhile included; it changes no spec, and no plan but its
+# own. A change of a decision main holds (the journal's `change`) changes
 # that plan or spec as its tier allows: a revision (P) changes no item
-# ticked, ticks none, changes none a branch works, and may bring its
-# draft; a drop (D) leaves the document dropped with its reason and its
-# plan's items as they are; a revision waits while the plan's acceptance is
-# open on a branch. Either drops, with its reason, the approved spec of
-# each item it removes or drops, and changes no other spec or plan. A
+# ticked, ticks none, one it adds included, changes none a branch works, and
+# may bring its draft; a drop (D) leaves the document dropped with its reason
+# and its plan's items as they are; a revision waits while the plan's
+# acceptance is open on a branch. Either drops, with its reason, the approved
+# spec of each item it removes or drops, and changes no other spec or plan. A
 # submodule the task put where main has something else is refused while it
 # has a checkout here, which the switch to main would delete. A refusal
 # leaves main as it was.
@@ -65,6 +67,43 @@ if [[ -n "$(cfg check_integrate)" ]]; then
   [[ "$ran_on" == "$branch" && "$ran_with" == "$(git rev-parse -q --verify "refs/heads/$main" || echo none)" ]] ||
     die "check_integrate has not run green on '$branch' since '$main' last moved: run verify.sh --integrate, then integrate again."
 fi
+
+# other_branch_of <plan> <n>: the branch other than this one that works item
+# <n> of <plan>; fails when none does.
+other_branch_of() {
+  local other of n
+  while IFS=$'\t' read -r other of n _; do
+    [[ "$of" == "$1" && "$n" == "$2" && "$other" != "$branch" ]] || continue
+    printf '%s\n' "$other"
+    return 0
+  done < <(item_records)
+  return 1
+}
+
+# ticks_item <n> <added|removed|changed>: true when the task ticks the item
+# of a revision, one it adds included: a ticked item does not change, so one
+# ticked in $items was ticked here.
+ticks_item() {
+  [[ "$2" != removed && "$(awk -F'\t' -v n="$1" '$1 == n { print $2 }' <<<"$items")" == "done" ]]
+}
+
+# main_approved_specs <plan>: `<n> <spec>` for each spec of an item of <plan>
+# that main holds approved; fails when it cannot read one of main's specs.
+# Capture it, `x="$(...)" || die`: set -e does not reach inside, and a
+# `<(...)` would lose its failure.
+main_approved_specs() {
+  local path text status linked linked_plan linked_item
+  # -z: the paths as they are, a non-ASCII one not quoted.
+  git ls-tree -r -z --name-only "refs/heads/$main" -- .workflow/specs/ |
+    while IFS= read -r -d '' path; do
+      text="$(git show "refs/heads/$main:$path")" || exit 1
+      status="$(python3 "$OVERLOAD_SCRIPTS/spec.py" status - <<<"$text")" || exit 1
+      [[ "$status" == approved ]] || continue
+      linked="$(python3 "$OVERLOAD_SCRIPTS/spec.py" link - <<<"$text" 2>/dev/null)" || continue
+      IFS=$'\t' read -r linked_plan linked_item <<<"$linked"
+      [[ "$linked_plan" != "$1" ]] || printf '%s\t%s\n' "$linked_item" "$path"
+    done
+}
 
 # The spec is in the state its command leaves it: a task's approved, with a
 # chunk left to build; a build's done, every chunk ticked.
@@ -152,16 +191,31 @@ $items"
       die "the task changes $plan as no revision may: $changes"
     fi
     rm -f "$was"
-    others="$(awk -F'\t' -v n="$item" '$1 != n { printf "%s%s", sep, $1; sep = ", " }' <<<"$changes")"
-    [[ -z "$others" ]] || die "the task changes item $others of $plan: a revision of the plan goes through /overload:task $plan."
     state="$(awk -F'\t' -v n="$item" '$1 == n { print $2 }' <<<"$items")"
     if [[ -n "$spec" && "$(journal_get command)" != build ]]; then
+      others="$(awk -F'\t' -v n="$item" '$1 != n { printf "%s%s", sep, $1; sep = ", " }' <<<"$changes")"
+      [[ -z "$others" ]] || die "the task changes item $others of $plan: an item's spec task leaves the plan's revisions to its build, in the spec's Plan revisions."
       linked="$(python3 "$OVERLOAD_SCRIPTS/spec.py" link "$spec" 2>&1)" || die "$linked"
       IFS=$'\t' read -r linked_plan linked_item <<<"$linked"
       [[ "$linked_plan" == "$plan" && "$linked_item" == "$item" ]] ||
         die "$spec names item ${linked_item:-none} of ${linked_plan:-no plan}, not the task's: plan: $plan and item: $item."
       [[ "$state" != "done" ]] || die "item $item of $plan is ticked: the build of its spec ticks it."
     else
+      # The task ends its item: what it revises of the others.
+      while IFS=$'\t' read -r n kind; do
+        [[ -n "$n" && "$n" != "$item" ]] || continue
+        ! ticks_item "$n" "$kind" ||
+          die "the task ticks item $n of $plan, which is not its own: the task that ends an item ticks it."
+        [[ "$kind" != added ]] || continue
+        if other_branch="$(other_branch_of "$plan" "$n")"; then
+          die "item $n of $plan is open on branch $other_branch: a revision changes no item a task works."
+        fi
+        [[ "$kind" == removed ]] || continue
+        approved="$(main_approved_specs "$plan")" || die "cannot read the specs of $main."
+        spec_path="$(awk -F'\t' -v n="$n" '$1 == n { print $2; exit }' <<<"$approved")"
+        [[ -z "$spec_path" ]] ||
+          die "item $n of $plan goes, and main holds its spec $spec_path approved: a task of its own removes it, /overload:task $plan."
+      done <<<"$changes"
       [[ "$state" == "done" ]] || die "item $item of $plan is not ticked: the task's last commit ticks it."
     fi
   fi
@@ -203,11 +257,10 @@ if [[ -n "$change" ]]; then
         items="$(python3 "$OVERLOAD_SCRIPTS/spec.py" items "$change")"
         while IFS=$'\t' read -r n kind; do
           [[ -n "$n" ]] || continue
-          while IFS=$'\t' read -r other_branch of other_item _; do
-            [[ "$of" == "$change" && "$other_item" == "$n" && "$other_branch" != "$branch" ]] &&
-              die "item $n of $change is open on branch $other_branch: a revision changes no item a task works."
-          done < <(item_records)
-          if [[ "$kind" == changed && "$(awk -F'\t' -v n="$n" '$1 == n { print $2 }' <<<"$items")" == "done" ]]; then
+          if other_branch="$(other_branch_of "$change" "$n")"; then
+            die "item $n of $change is open on branch $other_branch: a revision changes no item a task works."
+          fi
+          if ticks_item "$n" "$kind"; then
             die "the revision ticks item $n: the task that ends an item ticks it."
           fi
           dropped_items+=" $n "
@@ -231,13 +284,9 @@ if [[ -n "$change" ]]; then
   [[ "$change" != .workflow/specs/* ]] || allowed+="$change "
   [[ -z "$draft" ]] || allowed+="$draft "
   if [[ -n "$changed_plan" ]]; then
-    while IFS= read -r spec_path; do
+    approved="$(main_approved_specs "$changed_plan")" || die "cannot read the specs of $main."
+    while IFS=$'\t' read -r linked_item spec_path; do
       [[ -n "$spec_path" ]] || continue
-      text="$(git show "refs/heads/$main:$spec_path")"
-      [[ "$(python3 "$OVERLOAD_SCRIPTS/spec.py" status - <<<"$text")" == approved ]] || continue
-      linked="$(python3 "$OVERLOAD_SCRIPTS/spec.py" link - <<<"$text" 2>/dev/null)" || continue
-      IFS=$'\t' read -r linked_plan linked_item <<<"$linked"
-      [[ "$linked_plan" == "$changed_plan" ]] || continue
       [[ "$dropped_items" == all || "$dropped_items" == *" $linked_item "* ]] || continue
       allowed+="$spec_path "
       [[ "$(python3 "$OVERLOAD_SCRIPTS/spec.py" status "$spec_path" 2>/dev/null)" == dropped ]] && continue
@@ -247,9 +296,10 @@ if [[ -n "$change" ]]; then
         continue
       fi
       die "item $linked_item of $change goes, and main holds its spec $spec_path approved: drop it in this task."
-    done < <(git ls-tree -r --name-only "refs/heads/$main" -- .workflow/specs/)
+    done <<<"$approved"
   fi
-  while IFS= read -r file; do
+  # -z: the paths as they are, a non-ASCII one not quoted.
+  while IFS= read -r -d '' file; do
     case "$file" in
       .workflow/plans/*)
         [[ "$file" == "$changed_plan" ]] || die "the task changes $file: a change of $change changes no other plan."
@@ -261,7 +311,7 @@ if [[ -n "$change" ]]; then
           die "the task changes $file, which it may only drop, with its reason: ${reason#spec.py: "$file": }."
         ;;
     esac
-  done < <(git diff --name-only --no-renames "refs/heads/$main" HEAD -- .workflow/plans/ .workflow/specs/)
+  done < <(git diff --name-only -z --no-renames "refs/heads/$main" HEAD -- .workflow/plans/ .workflow/specs/)
 fi
 
 # The task's size, for the telemetry, read before the merge drops the journal.

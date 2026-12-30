@@ -1,6 +1,6 @@
 # A change of a decision on main
 
-A plan approved on main, or a spec approved and not built, is a decision: it changes only through a task of its own, which the human approves at its checkpoint as they approved the decision. The open plan is revised or dropped; a spec is dropped. A spec changes otherwise in its build, as a correction that its reviewer judges, or is dropped and written anew; a spec is also dropped, never approved, as a draft turned into a plan (`phases/plan.md` 1); a spec built (`status: done`) is code on main, which a new request changes.
+A plan approved on main, or a spec approved and not built, is a decision: it changes only through a task of its own, which the human approves at its checkpoint as they approved the decision, but for the revisions that the task ending an item writes in the plan (`shared/close.md` step 4), approved at that task's checkpoint. The open plan is revised or dropped; a spec is dropped. A spec changes otherwise in its build, as a correction that its reviewer judges, or is dropped and written anew; a spec is also dropped, never approved, as a draft turned into a plan (`phases/plan.md` 1); a spec built (`status: done`) is code on main, which a new request changes.
 
 ## 1. Understand
 
@@ -20,7 +20,7 @@ bash <scripts>/branch.sh <P|D> <name> <intent-file> --change <doc> [--map <file>
 
 `phases/plan.md`, from 1, on the plan as main holds it, with these differences:
 
-- **What it may change.** Items not ticked and not open on a branch, whose number they keep; a new item, a split item's new part included, takes the next free number, one after the other; requirements, acceptance steps, cross-cutting decisions and unknowns not ticked, the items that cover them changed with them. A ticked item stays as it is, and so does a requirement it closed, unless an item added proves it again. The status stays `approved`, and no item is ticked.
+- **What it may change**, and how items are numbered: `shared/plan-revision.md`.
 - **An item whose spec main holds approved** (the status's *next* names it): a removed item takes its spec to `dropped`, as *A drop* below says, in this task. A changed one keeps its spec, which its build reviews against the revised plan before any chunk (its expiry), or drops it: the human chooses at the checkpoint, and the plan's line says nothing of it.
 - **After an acceptance that failed** (its steps marked `— failed:`): the revision adds the items the failures call for, each covering the requirements its step checks; the marks stay as the acceptance left them, and the next `/overload:build <plan>` runs every step again.
 - **The plan reviewer** gets also the revision, `git diff <base> -- <plan>` with `base` from the journal, and the paths of the specs on main of the items it changes.

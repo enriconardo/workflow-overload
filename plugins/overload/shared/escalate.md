@@ -2,7 +2,7 @@
 
 The human decides when a step cannot close by itself:
 
-- a loop reaches its third round without converging (a red verify, a review that keeps finding blocking issues);
+- a loop reaches its third round without converging (a red verify, a review that keeps finding blocking issues), but the review of a revision at `close/revision`, whose blocked revision is set apart instead (`shared/close.md` step 4);
 - you are stuck: verify will not turn green, or the approach does not work;
 - a review finding needs a judgment;
 - taking in main meets a conflict, or a red that main shows on its own;

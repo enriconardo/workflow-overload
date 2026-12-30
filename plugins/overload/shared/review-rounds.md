@@ -10,7 +10,7 @@ A reviewer's later round judges what changed since the round before: a round tha
 | Review | Kept as | Logged as |
 |---|---|---|
 | spec (`phases/l-plan.md` 4) | `spec-review-<t>` | `spec review round <n> on <tree>: <k> blocking` |
-| plan (`phases/plan.md` 2) | `plan-review-<t>` | `plan review round <n> on <tree>: <k> blocking` |
+| plan (`phases/plan.md` 2; `close/revision`, `shared/close.md` 4) | `plan-review-<t>` | `plan review round <n> on <tree>: <k> blocking` |
 | a spec correction (`phases/l-chunk.md`) | `correction-review-<t>` | `correction review round <n> on <tree>: <k> blocking` |
 | step, chunk `<c>` (`phases/l-chunk.md` 5) | `chunk-<c>-review-<t>` | `step review chunk <c> round <n> on <tree>: <k> findings` |
 | final (`shared/close.md` 2) | `close-review-<t>` | `final review round <n> on <sha>: <k> blocking` |
@@ -24,7 +24,7 @@ The previous round is the last one of the same review logged on this task; for a
 Give the reviewer, on top of its first round's inputs:
 
 - the findings of the previous round that you accepted, copied as its kept file holds them; for the final review, those you fixed. Those you rejected, and in the final review those that need judgment or that the backlog filter made candidates or dropped, are for the human, not for the reviewer again;
-- what changed since: `git diff <previous tree> <tree>`, on no path, since a decision record, a document or a dropped spec changes with the fix; the final review, `<sha>..HEAD` instead. A correction's `git diff HEAD -- <spec>` and a revision's `git diff <base> -- <plan>` stay among its inputs, beside it;
+- what changed since: `git diff <previous tree> <tree>`, on no path, since a decision record, a document or a dropped spec changes with the fix; the final review, `<sha>..HEAD` instead. A correction's `git diff HEAD -- <spec>` and a revision's `git diff <base> -- <plan>`, or `git diff HEAD -- <plan> <records>` at `close/revision`, stay among its inputs, beside it;
 - for a step review, the red check's tests that passed already, each one not on the previous round's list marked new.
 
 A first round instead, its inputs only, when the previous round's kept file is missing, its tree is gone (`git cat-file -e <tree>` fails), the inputs, the map or the decision records the document rests on changed since, or the human asks for one.
