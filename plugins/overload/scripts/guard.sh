@@ -242,7 +242,7 @@ def refused_read():
         target = resolve(str(tool_input.get("path") or "") or ".")
         if target in real:
             return real[target], ""
-        if tool_input.get("output_mode") != "content" or os.path.commonpath([real_root, target]) != real_root:
+        if tool_input.get("output_mode") != "content":
             return None
         glob = tool_input.get("glob")
         prefix = target.rstrip("/") + "/"
