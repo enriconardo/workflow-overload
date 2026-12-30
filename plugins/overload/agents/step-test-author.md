@@ -15,7 +15,7 @@ The spec's path and the chunk's number; the project's rule files; the config's `
 ## What you may read
 
 - The spec, the rule files, the project's testing conventions, and the inputs the chunk's line cites after `inputs:`.
-- Existing tests, helpers and fixtures, and the published type declarations (`.d.ts`, stubs, interfaces) that the chunk does not name: signatures come from those and from the spec.
+- Existing tests, helpers and fixtures, and the published type declarations (`.d.ts`, stubs, interfaces) that the chunk names neither directly nor by a folder that holds them: signatures come from those and from the spec.
 - **Never the source the chunk changes.** If a signature you need is nowhere but in that source, stop and say so: the spec lacks it.
   A hook refuses your reads of it (Read, Grep and Bash commands naming it), the declarations the chunk names (`package.json`, `.pyi`, `.d.ts`) among them, and the refusal says so: take signatures from the spec, append a stub with `cat >> <path>` without reading the file, and report a signature found only in that source as a gap of the spec. A declaration the chunk changes has its signature in the spec.
 
