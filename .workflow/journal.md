@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-replaced-by-main
 tier: S
 command: task
-phase: close/review
+phase: close/write
 base: b527073
 started: 2026-12-30T09:25:59Z
 verify_red_streak: 0
@@ -37,8 +37,18 @@ Backlog item worked: **`branch.sh` and `restart.sh` lose a submodule's work when
 
 ## Backlog candidates
 
+- integrate.sh:286 `git switch main` deletes the checkout of a submodule the task put in place of a file of main: uncommitted changes and untracked files lost, exit 0 (code-reviewer, reproduced). With it, ADR 0005's "nor lets git do it" is too broad: narrow it, or fix integrate.sh.
+- fixed: sync.sh --abort deleted such a checkout (426d43b); the stale upstream branch in branch.sh, two missing tests, README on branch.sh (31a8b1d)
+- dropped: main_from_upstream takes a stale tracking ref when main's upstream branch is gone (code-reviewer, reproduced, no loss)
+- dropped: restart.sh stops half-way when git stash push fails on a submodule staged over a committed file (code-reviewer, reproduced, no loss)
+- dropped: s-path.md and README do not say restart.sh refuses also for what the branch has, during a sync; an un-wrapped comment in lib.sh (code-reviewer, read)
+
 ## Log
 
 - 2026-12-30T09:25:59Z opened on b527073 of main
 - 2026-12-30T09:32:31Z final review round 1 on 2fabfbecf778680448a222b463c0ec912fc0ce4a: 1 blocking
 - 2026-12-30T09:32:45Z close-review-2fabfbecf778: .git/overload/kept/fix/scripts/submodule-replaced-by-main/close-review-2fabfbecf778.md
+- 2026-12-30T09:37:46Z small fixes: 31a8b1d
+- 2026-12-30T09:39:18Z close-review-31a8b1dea530: .git/overload/kept/fix/scripts/submodule-replaced-by-main/close-review-31a8b1dea530.md
+- 2026-12-30T09:39:18Z final review round 2 on 31a8b1dea5300455f9f3762ed34a1aedc2900450: 0 blocking
+- 2026-12-30T09:39:53Z checkpoint: the human said "sì, procedi così": narrow the ADR sentence, add the integrate.sh item, remove the solved item, merge and delete the branch, no push
