@@ -32,6 +32,11 @@ Backlog items worked, as the file writes them:
 
 ## Backlog candidates
 
+- dropped: tests/test_runs_start.py:53, a same-size rewrite exposed to clock steps as test_defects_packet was (code-reviewer, reproduced)
+
 ## Log
 
 - 2026-12-30T09:49:58Z opened on e8ad027 of main
+- 2026-12-30T09:55:54Z close-review-785f92b4e96b: .git/overload/kept/fix/repo/tests-clock-steps/close-review-785f92b4e96b.md
+- 2026-12-30T09:55:54Z final review round 1 on 785f92b4e96bd03697ffc801026d4c564873d6b9: 0 blocking
+- 2026-12-30T10:03:56Z the human at the checkpoint: "sì, correggi anche test_runs_start.py e poi fai il merge"
