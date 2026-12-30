@@ -27,7 +27,9 @@ set -euo pipefail
 # plan's items as they are; a revision waits while the plan's acceptance is
 # open on a branch. Either drops, with its reason, the approved spec of
 # each item it removes or drops, and changes no other spec or plan. A
-# refusal leaves main as it was.
+# submodule the task put where main has something else is refused while it
+# has a checkout here, which the switch to main would delete. A refusal
+# leaves main as it was.
 #
 #   integrate.sh
 
@@ -279,6 +281,10 @@ if telemetry_on; then
     awk '{ files++; if ($1 != "-") added += $1; if ($2 != "-") removed += $2 } END { print files + 0, added + 0, removed + 0 }') || true
   size=(chunks="${chunks:-0}" files="${files:-0}" added="${added:-0}" removed="${removed:-0}")
 fi
+
+# The switch to main puts back what main has at the path of a submodule the
+# task put there, and deletes its checkout, with the work in it.
+keep_replaced_submodules "refs/heads/$main" "$main"
 
 # The journal is tracked on the branch: a local edit to it would block the
 # switch, and the merge drops the file anyway.

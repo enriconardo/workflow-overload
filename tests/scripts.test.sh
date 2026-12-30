@@ -2624,6 +2624,88 @@ test_restart_keeps_a_submodule_the_attempt_only_staged_at_a_file_s_path() {
   expect_work_kept vendored
 }
 
+# submodule_at <path>: a task that commits a submodule at the path, where main
+# has something else; in two commits, since commit.sh refuses a submodule put
+# at a folder's path in one.
+submodule_at() {
+  open_task
+  git rm -rq "${1%%/*}"
+  verified_commit "nothing at the path"
+  git submodule --quiet add "$WORK/module-src" "$1"
+  verified_commit "a submodule"
+}
+
+# expect_integrate_keeps_it <path>: integrate.sh refuses with main, the branch,
+# the journal and the checkout as they were, and integrates once the folder is
+# empty.
+expect_integrate_keeps_it() {
+  local head before journal gitlink status=0
+  echo "a note" >>.workflow/journal.md
+  head="$(git rev-parse HEAD)"
+  before="$(git rev-parse main)"
+  journal="$(cat .workflow/journal.md)"
+  gitlink="$(git rev-parse "HEAD:$1")"
+  out="$(bash "$SCRIPTS/integrate.sh" 2>&1)" || status=$?
+  expect_eq "$status" "1" "integrate.sh's status: $out"
+  expect_out "git submodule deinit -- $1"
+  [[ -e "$1/.git" ]] || fail "the checkout is gone: $out"
+  expect_eq "$(git rev-parse HEAD)" "$head" "HEAD"
+  expect_eq "$(git rev-parse main)" "$before" "main"
+  expect_eq "$(cat .workflow/journal.md)" "$journal" "the journal"
+  git submodule --quiet deinit --force -- "$1"
+  bash "$SCRIPTS/integrate.sh" >/dev/null || fail "integrate.sh refused once the folder is empty"
+  expect_eq "$(git branch --show-current)" main
+  expect_eq "$(git rev-parse "HEAD:$1")" "$gitlink" "main has the submodule"
+  git submodule --quiet update --init -- "$1"
+  [[ -f "$1/file.txt" ]] || fail "the submodule did not come back"
+}
+
+test_integrate_keeps_a_submodule_the_task_put_at_a_file_s_path() {
+  real_submodule
+  echo "main's" >vendored
+  git add vendored && git commit -qm "chore(repo): a file"
+  submodule_at vendored
+  work_in vendored
+  expect_integrate_keeps_it vendored
+}
+
+test_integrate_keeps_a_submodule_without_local_work_too() {
+  real_submodule
+  echo "main's" >vendored
+  git add vendored && git commit -qm "chore(repo): a file"
+  submodule_at vendored
+  expect_integrate_keeps_it vendored
+}
+
+test_integrate_keeps_a_submodule_the_task_put_at_a_folder_s_path() {
+  real_submodule
+  mkdir vendored && echo "main's" >vendored/file.txt
+  git add vendored && git commit -qm "chore(repo): a folder"
+  submodule_at vendored
+  work_in vendored
+  expect_integrate_keeps_it vendored
+}
+
+test_integrate_keeps_a_submodule_whose_parent_folder_is_a_file_on_main() {
+  real_submodule
+  echo "main's" >libs
+  git add libs && git commit -qm "chore(repo): a file"
+  submodule_at libs/module
+  work_in libs/module
+  expect_integrate_keeps_it libs/module
+}
+
+# Main has nothing at its path: the switch leaves the folder where it is.
+test_integrate_takes_a_new_submodule_with_its_checkout() {
+  real_submodule
+  open_task
+  git submodule --quiet add "$WORK/module-src" vendored
+  verified_commit "a submodule"
+  work_in vendored
+  out="$(bash "$SCRIPTS/integrate.sh" 2>&1)" || fail "integrate.sh refused: $out"
+  expect_work_kept vendored
+}
+
 # The sync took an earlier main; the refusal leaves it under way.
 test_restart_keeps_a_replaced_submodule_and_the_sync_under_way() {
   local status=0
