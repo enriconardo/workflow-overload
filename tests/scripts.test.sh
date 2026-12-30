@@ -3357,6 +3357,42 @@ test_read_guard_expands_every_brace_group_of_a_grep_glob() {
   call_denied Grep '{"pattern":"def","output_mode":"content","glob":"{src,lib}/*.{py,md}"}'
 }
 
+# Claude Code's Grep splits `glob` on whitespace and on the commas outside
+# braces, each part a --glob of ripgrep, the last that matches deciding
+# (docs/probes/2026-12-30-grep-glob.md).
+test_read_guard_splits_a_grep_glob_of_several_patterns() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.py,*.md"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.md *.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"*.{py,md},*.txt"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!*.md,!*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md,*.txt"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"*.md,!*.txt"}'
+}
+
+test_read_guard_lets_the_last_matching_pattern_of_a_grep_glob_decide() {
+  rg_project
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"!a.py *.py"}'
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"*.py !a.py"}'
+}
+
+test_read_guard_matches_a_grep_glob_with_a_slash_on_the_path_only() {
+  rg_project
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"!/a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"/a.py"}'
+  call_allowed Grep '{"pattern":"def","output_mode":"content","glob":"!src/a.py"}'
+  call_denied Grep '{"pattern":"def","output_mode":"content","glob":"**/a.py"}'
+}
+
+# ripgrep runs from the folder searched, so a glob with a slash starts there.
+test_read_guard_anchors_a_grep_glob_to_the_folder_searched() {
+  rg_project
+  call_allowed Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"src/*.py"}'
+  call_denied Grep '{"pattern":"def","path":"src","output_mode":"content","glob":"/a.py"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"src/*.py"}'
+  call_denied Grep "{\"pattern\":\"def\",\"path\":\"..\",\"output_mode\":\"content\",\"glob\":\"$(basename "$REPO")/src/*.py\"}"
+}
+
 test_read_guard_denies_a_bash_command_naming_a_protected_path() {
   rg_project
   local cmd

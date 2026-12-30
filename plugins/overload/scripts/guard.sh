@@ -202,15 +202,38 @@ def expand_braces(glob):
     return out
 
 
+def split_patterns(glob):
+    """The patterns Claude Code's Grep makes of its `glob`: split on whitespace and on commas outside braces."""
+    out = []
+    for word in glob.split():
+        depth, part = 0, ""
+        for char in word:
+            if char == "," and not depth:
+                out.append(part)
+                part = ""
+                continue
+            depth = max(0, depth + (char == "{") - (char == "}"))
+            part += char
+        out.append(part)
+    return [p for p in out if p]
+
+
+def pattern_matches(pattern, below):
+    """Whether one ripgrep glob matches the path below the folder searched: the bare name only without a slash."""
+    subject = below if "/" in pattern else below.rsplit("/", 1)[-1]
+    if pattern.startswith("/"):
+        pattern = pattern[1:]
+    return any(glob_regex(one).match(subject) for one in expand_braces(pattern))
+
+
 def glob_hits(glob, below):
-    """Whether a Grep `glob` searches the path below the directory: a leading `!` excludes."""
-    if glob.startswith("!"):
-        return not glob_hits(glob[1:], below)
-    for one in expand_braces(glob):
-        regex = glob_regex(one.lstrip("/"))
-        if regex.match(below) or regex.match(below.rsplit("/", 1)[-1]):
-            return True
-    return False
+    """Whether a Grep `glob` searches the path below the folder: the last pattern that
+    matches decides, a leading `!` excluding; with none, only exclusions let it in."""
+    patterns = split_patterns(glob)
+    for pattern in reversed(patterns):
+        if pattern_matches(pattern[pattern.startswith("!"):], below):
+            return not pattern.startswith("!")
+    return all(p.startswith("!") for p in patterns)
 
 
 def named_in(command, rel, root):
