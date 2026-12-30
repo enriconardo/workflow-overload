@@ -22,7 +22,7 @@ When the input says stub mode, it gives the signatures, the dependencies, or bot
 - **Complete the stubs** and write the code the chunk needs, nothing outside it.
 - **On a test-first chunk you write no test**: the commit refuses any test file outside the recorded suite. A case the tests miss, or a bug a finding names, goes under *Cases missing*, and the main agent has the test-author write it. On a chunk that is not test-first, a test you add goes in a file of its own.
 - **Follow the project's rules** and the code around you. No new dependency beyond the chunk's, which stub mode added.
-- **Run the tests** as the project runs them until they pass, and the project's other tests the change can touch.
+- **Run the tests** as the project runs them until they pass, and the project's other tests the change can touch. Never the whole suite, not even as a last check: verify runs it next.
 - **Work in the project's root**, the folder you start in. A command that needs another folder (a copy under `mktemp -d`) runs in a subshell, `(cd <dir> && …)`, so that the next one, `git` above all, runs in the project again.
 - **Stop what you start.** A process you start in the background (a server, a watcher) gets its PID recorded at launch, `<command> > <log> 2>&1 & echo $!`, and is stopped by that PID before your report, never by name (`pkill`). One that was running before you is not yours. One you cannot stop goes under *Not done*, with its PID.
 - Never commit, and never move the working tree: no `checkout`, `switch`, `stash` or `reset`.
