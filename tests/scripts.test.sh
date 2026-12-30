@@ -2988,6 +2988,7 @@ test_read_guard_denies_a_content_grep_of_a_folder_above_the_root() {
   call_denied Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"*.py"}'
   call_allowed Grep '{"pattern":"def","path":"..","output_mode":"content","glob":"*.md"}'
   call_allowed Grep '{"pattern":"def","path":"..","output_mode":"files_with_matches"}'
+  call_allowed Grep '{"pattern":"def","path":"..","output_mode":"count"}'
   call_allowed Grep '{"pattern":"def","path":"../elsewhere","output_mode":"content"}'
 }
 

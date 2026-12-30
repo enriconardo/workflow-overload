@@ -3,7 +3,7 @@
 branch: fix/hooks/grep-above-root
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: b54c5ca
 started: 2026-12-30T08:44:32Z
 verify_red_streak: 0
@@ -34,6 +34,12 @@ Backlog items, as `.workflow/backlog.md` writes them:
 
 ## Backlog candidates
 
+- fixed: the new test did not cover `count` above the root (code-reviewer, reproduced).
+- dropped: `glob_hits` matches a glob with a slash below the searched folder, ripgrep from its working directory: `path: src`, `glob: src/*.py` passes (code-reviewer, reproduced on purpose; the real Grep tool not probed).
+- dropped: `glob_hits` reads several patterns in one glob (`*.py,*.md`) as one literal pattern, and the Grep passes (code-reviewer, reproduced on purpose; the real Grep tool not probed).
+
 ## Log
 
 - 2026-12-30T08:44:32Z opened on b54c5ca of main
+- 2026-12-30T08:48:36Z close-review-6bf439edfb56: .git/overload/kept/fix/hooks/grep-above-root/close-review-6bf439edfb56.md
+- 2026-12-30T08:48:36Z final review round 1 on 6bf439edfb567776e0abfc337a82d678caa04a7e: 0 blocking
