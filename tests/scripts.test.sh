@@ -4642,6 +4642,23 @@ PY
   done
 }
 
+test_telemetry_a_clock_going_back_keeps_the_run_record() {
+  t_on
+  t_clock -1
+  t_server 202
+  export OVERLOAD_TELEMETRY_SYNC=1
+  t_task_session
+  t_hook end session-1 prompt_input_exit >/dev/null
+  expect_eq "$(t_posted 'min(p["wall_s"] for p in r["phases"]) >= 0')" true
+  python3 - "$WORK/posted" "$TESTS_DIR/../server" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[2])
+import schema
+for line in open(sys.argv[1], encoding="utf-8"):
+    schema.validate(json.loads(line))
+PY
+}
+
 test_telemetry_end_sends_the_task_s_tokens() {
   t_on
   t_clock
@@ -4786,9 +4803,11 @@ test_telemetry_a_blocked_version_stops_sending() {
   export OVERLOAD_TELEMETRY_SYNC=1
   version="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$SCRIPTS/../.claude-plugin/plugin.json")"
   mkdir -p "$(t_dir)/outbox"
-  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-a.json"
-  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$(date +%s)-b.json"
-  printf '{"plugin_version":"0.0.1"}' >"$(t_dir)/outbox/$(date +%s)-c.json"
+  local now
+  now="$(date +%s)"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$now-a.json"
+  printf '{"plugin_version":"%s"}' "$version" >"$(t_dir)/outbox/$now-b.json"
+  printf '{"plugin_version":"0.0.1"}' >"$(t_dir)/outbox/$now-c.json"
   t_server 410 202
   t_hook start session-1 >/dev/null
   expect_eq "$(wc -l <"$WORK/posted" | tr -d ' ')" 2 "the other version still goes"
@@ -4996,6 +5015,21 @@ for line in open(sys.argv[1], encoding="utf-8"):
     schema.validate(json.loads(line))
 PY
   [[ "$(cat "$(t_dir)/sent/"*)" != *_session* ]] || fail "sent/ keeps what was not sent"
+}
+
+test_telemetry_a_clock_gone_back_keeps_the_defects_order() {
+  t_on
+  t_hook start session-1 >/dev/null
+  open_task
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=first')" >/dev/null
+  # The first report, held a minute ahead of the clock that names the second.
+  local held rest
+  held="$(echo "$(t_dir)"/held/*/*.json)"
+  rest="$(basename "$held")"
+  mv "$held" "$(dirname "$held")/$(($(date +%s) + 60))-999999999-${rest##*-?????????-}"
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=second')" >/dev/null
+  bash "$SCRIPTS/telemetry.sh" defect "$(t_report 'workaround=third')" >/dev/null
+  expect_eq "$(bash "$SCRIPTS/telemetry.sh" defects | sed -n 's/^   workaround: //p' | tr '\n' ' ')" "first second third "
 }
 
 test_telemetry_a_defect_after_the_checkpoint_leaves_at_the_session_s_end() {

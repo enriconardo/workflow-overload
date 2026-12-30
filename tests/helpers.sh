@@ -236,18 +236,19 @@ t_hook() {
     CLAUDE_PROJECT_DIR="$REPO" bash "$SCRIPTS/telemetry.sh" "$1"
 }
 
-# t_clock: from here on, `date -u`, the clock of the events and of t_call,
-# starts an hour ago and advances one second at each reading. The real one
-# steps in a container, which can move a call to another phase.
+# t_clock [<step>]: from here on, `date -u`, the clock of the events and of
+# t_call, starts an hour ago and advances <step> seconds, 1 by default, at
+# each reading; a negative one goes back. The real one steps in a container,
+# which can move a call to another phase.
 t_clock() {
-  local real
+  local real step="${1:-1}"
   real="$(command -v date)"
   mkdir -p "$WORK/bin"
   echo "$(($(date +%s) - 3600))" >"$WORK/clock"
   cat >"$WORK/bin/date" <<SH
 #!/usr/bin/env bash
 [[ "\$1" == -u ]] || exec "$real" "\$@"
-seconds=\$((\$(cat "$WORK/clock") + 1))
+seconds=\$((\$(cat "$WORK/clock") + $step))
 echo "\$seconds" >"$WORK/clock"
 python3 -c 'import sys, time; print(time.strftime(sys.argv[2][1:], time.gmtime(int(sys.argv[1]))))' "\$seconds" "\$2"
 SH

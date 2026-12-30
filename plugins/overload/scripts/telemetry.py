@@ -241,12 +241,13 @@ def phase_at(line, at):
 
 def phases(spans):
     """Each phase once by name, in the order first entered: its entries and
-    wall seconds; and the order of the entries, for the checkpoints."""
+    wall seconds, none for a stretch the clock went back in; and the order of
+    the entries, for the checkpoints."""
     table, entered = {}, []
 
     def add(name, wall=0.0, entry=False):
         row = table.setdefault(name, {"phase": name, "entries": 0, "wall_s": 0.0})
-        row["wall_s"] += wall
+        row["wall_s"] += max(0.0, wall)
         if entry:
             row["entries"] += 1
             entered.append(name)
@@ -269,7 +270,7 @@ def phases(spans):
             add(name, entry=entry)
             current, since = name, at
         if current and end is not None:
-            add(current, max(0.0, end - since))
+            add(current, end - since)
     rows = [dict(row, wall_s=round(row["wall_s"], 1)) for row in table.values()]
     return rows, entered
 
@@ -885,6 +886,17 @@ def made_at(path):
     return int(made.group(1)) if made else 0
 
 
+def next_moment(folder, scope):
+    """Now in nanoseconds, or just after the scope's last report when the clock
+    went back: the names keep the order the reports came in."""
+    now = time.time_ns()
+    for path in held_reports(folder, [scope])[-1:]:
+        made = re.match(r"^(\d+)-(\d{9})-", os.path.basename(path))
+        if made:
+            now = max(now, int(made.group(1)) * 10**9 + int(made.group(2)) + 1)
+    return now
+
+
 def release(folder, now):
     """A held report past 30 days is deleted unsent; one of no open task
     leaves once its session ended."""
@@ -1026,8 +1038,7 @@ def defect(folder, scope, path, phase, fork, background, session):
     }
     record.update(fields)
     record["_session"] = session
-    at = time.time()
-    name = "%d-%09d-%s.json" % (int(at), int((at % 1) * 1e9), record["record_id"])
+    name = "%d-%09d-%s.json" % (divmod(next_moment(folder, scope), 10**9) + (record["record_id"],))
     write_json(os.path.join(folder, "held", scope, name), record)
     print("held: report %d, shown to the human before it leaves" % len(held_reports(folder, [scope])))
 
