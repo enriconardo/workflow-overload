@@ -15,10 +15,16 @@ Commands:
                                  and `cursor: <value>` (none when n is 0)
   runs --record <record_id>      one run's record, between markers
   runs --since|--new --per-run   one line per run: record_id, version, task, outcome, size,
-                                 cost, wall, active, reviews
+                                 cost, wall, active, reviews, task_id, resumed, spec_id,
+                                 counted (the chunks a spec's size step counted)
+  runs --since|--new --per-task  one line per task, its sessions' costs, times and review
+                                 rounds summed over the runs selected; an `item` prints as
+                                 item/build or item/spec when its reviews say which
+                                 (task_id and spec_id: their first 8 characters)
   runs --mark <cursor>           marks the runs up to the cursor the last --new printed as seen
                                  (exactly one of --since, --new, --record, --mark; --json with
-                                 --since only; --per-run with --since or --new only)
+                                 --since only; --per-run or --per-task with --since or
+                                 --new only)
   block <version> [--note <text>], with --yes
   purge --received <from> <to> | --install <id>, with --yes
 
@@ -328,40 +334,112 @@ def summarize(version, records):
     print()
 
 
-def run_line(run):
-    record = run["record"]
-    size = record.get("size")
-    dollars = None
-    if "tokens" in record:
-        costs = [cost(entry) for entry in record["tokens"]]
-        dollars = None if None in costs else sum(costs)
+def dollars_of(record):
+    """The record's dollars; None with no tokens or an unpriced model."""
+    if "tokens" not in record:
+        return None
+    costs = [cost(entry) for entry in record["tokens"]]
+    return None if None in costs else sum(costs)
+
+
+def active_of(record):
+    """The record's active seconds; None when a phase has none."""
     phases = record.get("phases", [])
-    wall = "%ds" % round(sum(p["wall_s"] for p in phases))
-    active = ("?" if any("active_s" not in p for p in phases)
-              else "%ds" % round(sum(p["active_s"] for p in phases)))
-    if "reviews" not in record:
+    if any("active_s" not in p for p in phases):
+        return None
+    return sum(p["active_s"] for p in phases)
+
+
+def total(values):
+    """The sum, None when a value is."""
+    return None if None in values else sum(values)
+
+
+def figures(size, records):
+    """The size, cost, wall, active and reviews cells of the records, summed but for the
+    size. A record with no `reviews` counts none when another has them; `?` when none has."""
+    dollars = total([dollars_of(r) for r in records])
+    active = total([active_of(r) for r in records])
+    rounds = {}
+    for record in records:
+        for review in record.get("reviews", []):
+            key = name(review["review"])
+            rounds[key] = rounds.get(key, 0) + len(review["rounds"])
+    if not any("reviews" in r for r in records):
         reviews = "?"
     else:
-        reviews = ",".join("%s:%d" % (name(r["review"]), len(r["rounds"]))
-                           for r in record["reviews"]) or "-"
-    return (run["record_id"], record["plugin_version"], record["task"], record["outcome"],
-            "?" if size is None else "%dc/%df/+%d/-%d" % (
+        reviews = ",".join("%s:%d" % pair for pair in rounds.items()) or "-"
+    return ("?" if size is None else "%dc/%df/+%d/-%d" % (
                 size["chunks"], size["files"], size["added"], size["removed"]),
-            "?" if dollars is None else "$%.2f" % dollars, wall, active, reviews)
+            "?" if dollars is None else "$%.2f" % dollars,
+            "%ds" % round(sum(p["wall_s"] for r in records for p in r.get("phases", []))),
+            "?" if active is None else "%ds" % round(active), reviews)
+
+
+def short(identifier):
+    """An id's first 8 characters, enough to pair lines; `-` when the record has none."""
+    return "-" if identifier is None else identifier[:8]
+
+
+def run_line(run):
+    record = run["record"]
+    resumed = record.get("resumed")
+    return (run["record_id"], record["plugin_version"], record["task"],
+            record["outcome"]) + figures(record.get("size"), [record]) + (
+        short(record["task_id"]),
+        "?" if resumed is None else "yes" if resumed["resumed"] else "no",
+        short(record.get("spec_id")), record.get("counted_chunks", "-"))
+
+
+def task_kind(task, records):
+    """The task; an item's is told apart by its reviews: its build's, its spec's, or an S."""
+    if task != "item":
+        return task
+    names = {review["review"] for r in records for review in r.get("reviews", [])}
+    return "item/build" if "step" in names else "item/spec" if "spec" in names else "item"
+
+
+def task_line(records):
+    """One line for a task's sessions, given in the order received. The one that ended the
+    task gives its version, kind, outcome and size, or the last one when none did."""
+    main = next((r for r in reversed(records) if r["outcome"] != "open"), records[-1])
+    ordered = [main] + [r for r in reversed(records) if r is not main]
+
+    def latest(field):
+        return next((r[field] for r in ordered if field in r), None)
+
+    counted = latest("counted_chunks")
+    return (short(main["task_id"]), len(records), main["plugin_version"],
+            task_kind(main["task"], records), main["outcome"]) + figures(
+        main.get("size"), records) + (
+        short(latest("spec_id")), "-" if counted is None else counted)
+
+
+def print_lines(header, lines):
+    if lines:
+        table([header] + [tuple(clean(str(cell)) for cell in line) for line in lines])
 
 
 def print_per_run(found):
-    if not found:
-        return
-    rows = [("record_id", "version", "task", "outcome", "size", "cost", "wall", "active",
-             "reviews")]
-    rows += [tuple(clean(str(cell)) for cell in run_line(run)) for run in found]
-    table(rows)
+    print_lines(("record_id", "version", "task", "outcome", "size", "cost", "wall", "active",
+                 "reviews", "task_id", "resumed", "spec_id", "counted"),
+                [run_line(run) for run in found])
 
 
-def print_runs(found, per_run=False):
-    if per_run:
+def print_per_task(found):
+    tasks = {}
+    for run in found:
+        tasks.setdefault(run["record"]["task_id"], []).append(run["record"])
+    print_lines(("task_id", "runs", "version", "task", "outcome", "size", "cost", "wall",
+                 "active", "reviews", "spec_id", "counted"),
+                [task_line(records) for records in tasks.values()])
+
+
+def print_runs(found, args):
+    if args.per_run:
         return print_per_run(found)
+    if args.per_task:
+        return print_per_task(found)
     by_version = {}
     for run in found:
         by_version.setdefault(run["record"]["plugin_version"], []).append(run["record"])
@@ -395,7 +473,7 @@ def stored_cursor():
     return cursor
 
 
-def runs_new(client, per_run=False):
+def runs_new(client, args):
     cursor = stored_cursor()
     query = {"since": cursor["received_at"]} if cursor else None
     fetched = client.call("GET", "/v1/runs", query)["runs"]
@@ -403,7 +481,7 @@ def runs_new(client, per_run=False):
     new = [r for r in fetched
            if not cursor or r["received_at"] > cursor["received_at"]
            or (r["received_at"] == cursor["received_at"] and r["record_id"] not in seen)]
-    print_runs(new, per_run)
+    print_runs(new, args)
     print("new runs: %d" % len(new))
     pending = state_path("runs-pending.json")
     if not new:
@@ -443,7 +521,7 @@ def runs_record(client, args):
 
 def runs(client, args):
     if args.new:
-        return runs_new(client, args.per_run)
+        return runs_new(client, args)
     if args.mark is not None:
         return runs_mark(args)
     if args.record is not None:
@@ -455,7 +533,7 @@ def runs(client, args):
     if not found:
         print("0 runs")
         return
-    print_runs(found, args.per_run)
+    print_runs(found, args)
 
 
 def block(client, args):
@@ -517,6 +595,7 @@ def parser():
     way.add_argument("--mark", metavar="CURSOR", help="mark the last --new's runs as seen")
     way.add_argument("--record", metavar="RECORD_ID", type=uuid_text, help="one run, in markers")
     one.add_argument("--per-run", action="store_true", help="one line per run")
+    one.add_argument("--per-task", action="store_true", help="one line per task")
     one.add_argument("--json", action="store_true", help="the run records themselves")
     one.set_defaults(run=runs)
 
@@ -542,10 +621,14 @@ def main(argv=None):
         if args.command == "runs":
             if args.json and args.since is None:
                 top.error("runs: --json goes with --since only")
-            if args.json and args.per_run:
-                top.error("runs: --json does not go with --per-run")
-            if args.per_run and args.since is None and not args.new:
-                top.error("runs: --per-run goes with --since or --new only")
+            views = [view for view, on in (("--per-run", args.per_run),
+                                           ("--per-task", args.per_task)) if on]
+            if len(views) > 1:
+                top.error("runs: --per-run does not go with --per-task")
+            if args.json and views:
+                top.error("runs: --json does not go with %s" % views[0])
+            if views and args.since is None and not args.new:
+                top.error("runs: %s goes with --since or --new only" % views[0])
         if args.command == "purge" and not args.yes:
             raise Failed(2, "a purge deletes for good: run it again with --yes")
         if args.command == "block" and not args.yes:
