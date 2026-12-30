@@ -2371,6 +2371,14 @@ test_branch_keeps_a_submodule_whose_parent_folder_the_upstream_replaced_with_a_f
   expect_eq "$(cat libs)" "main's"
 }
 
+# Its remote-tracking branch is still here, and stale.
+test_branch_refuses_a_main_whose_upstream_branch_is_gone() {
+  upstream_repo
+  git -C "$WORK/remote.git" update-ref -d refs/heads/main
+  if open_task 2>/dev/null; then fail "a task opened on a stale main"; fi
+  expect_eq "$(git branch --show-current)" main
+}
+
 # Nothing is brought up, so nothing is replaced.
 test_branch_opens_on_a_main_ahead_that_put_a_submodule_at_a_file_s_path() {
   echo "a file" >module
@@ -2561,6 +2569,24 @@ test_restart_keeps_a_submodule_main_replaced_with_a_file() {
   in_main_tree replace_submodule file
   expect_restart_keeps_it module
   expect_eq "$(cat module)" "main's"
+}
+
+test_restart_keeps_a_submodule_main_replaced_with_a_symlink() {
+  submodule_task
+  in_main_tree replace_submodule symlink
+  expect_restart_keeps_it module
+  [[ -L module ]] || fail "the symlink is not there"
+}
+
+test_restart_keeps_a_submodule_whose_parent_folder_main_replaced_with_a_file() {
+  real_submodule
+  git submodule --quiet add "$WORK/module-src" libs/module
+  git commit -qm "chore(repo): a submodule in a folder"
+  open_task
+  verified_commit "more"
+  in_main_tree replace_parent
+  expect_restart_keeps_it libs/module
+  expect_eq "$(cat libs)" "main's"
 }
 
 test_restart_keeps_a_submodule_main_replaced_with_a_folder() {

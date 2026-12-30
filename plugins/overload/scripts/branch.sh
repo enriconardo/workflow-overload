@@ -160,8 +160,9 @@ fi
 if git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
   before="$(git rev-parse HEAD)"
   # Without the submodules: one whose remote is out of reach would fail the
-  # fetch with git's own error. They are updated below.
-  git fetch --quiet --recurse-submodules=no
+  # fetch with git's own error. They are updated below. The branch is named, so
+  # that one deleted on the remote stops here, not its stale copy taken.
+  git fetch --quiet --recurse-submodules=no "$(git config "branch.$main.remote")" "$(git config "branch.$main.merge")"
   # A main ahead of its upstream takes nothing in.
   ! git merge-base --is-ancestor HEAD '@{upstream}' || keep_replaced_submodules '@{upstream}' "$main"
   git -c submodule.recurse=false merge --ff-only --quiet '@{upstream}'

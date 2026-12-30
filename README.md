@@ -221,7 +221,7 @@ The main agent restates the request (the problem, the goal, the constraints) and
 
 **L** is everything else.
 
-The map counts the files to change: more than about 30 is beyond an L, an alarm rather than a count, and the triage proposes a plan, or, for an item of a plan, a revision of the plan that splits the item; on your yes, the revision starts in the same session. If you keep it an L, your words go in the intent, and the spec's size step cites them. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent.
+The map counts the files to change: more than about 30 is beyond an L, an alarm rather than a count, and the triage proposes a plan, or, for an item of a plan, a revision of the plan that splits the item; on your yes, the revision starts in the same session. If you keep it an L, your words go in the intent, and the spec's size step cites them. `branch.sh` then opens the task's branch from an up-to-date main and writes the journal with the intent. It refuses, before it brings main up, when the upstream has a file, a symlink or a folder at the path of a submodule checked out here, whose work git would delete.
 
 ### The S path
 
