@@ -2612,6 +2612,51 @@ test_restart_keeps_a_replaced_submodule_and_the_sync_under_way() {
   merging || fail "the sync was aborted: $out"
 }
 
+# main_put_a_submodule_at_a_file: the task's branch has the file `vendored`;
+# main made it a submodule, and the sync that takes it in is under way, with
+# the submodule initialized and worked in.
+main_put_a_submodule_at_a_file() {
+  real_submodule
+  echo "ours" >vendored
+  git add vendored && git commit -qm "chore(repo): a file"
+  open_task
+  verified_commit "more"
+  in_main_tree main_makes_it_a_submodule "$(git -C module rev-parse HEAD)"
+  sync_ok
+  git submodule --quiet update --init -- vendored
+  work_in vendored
+}
+
+main_makes_it_a_submodule() {
+  git rm -q vendored
+  main_adds "$1"
+}
+
+test_sync_abort_keeps_a_submodule_main_put_at_a_file_s_path() {
+  local status=0
+  main_put_a_submodule_at_a_file
+  out="$(bash "$SCRIPTS/sync.sh" --abort 2>&1)" || status=$?
+  expect_eq "$status" "1" "sync.sh --abort's status: $out"
+  expect_out "git submodule deinit -- vendored" "--force"
+  expect_work_kept vendored
+  merging || fail "the sync was aborted: $out"
+  git submodule --quiet deinit --force -- vendored
+  bash "$SCRIPTS/sync.sh" --abort >/dev/null || fail "refused once the folder is empty"
+  if merging; then fail "the sync is still under way"; fi
+  expect_eq "$(cat vendored)" "ours"
+}
+
+test_restart_keeps_a_submodule_that_the_abort_of_a_sync_would_delete() {
+  local status=0
+  main_put_a_submodule_at_a_file
+  out="$(bash "$SCRIPTS/restart.sh" "why" 2>&1)" || status=$?
+  expect_eq "$status" "1" "restart.sh's status: $out"
+  expect_out "git submodule deinit -- vendored"
+  expect_work_kept vendored
+  merging || fail "the sync was aborted: $out"
+  expect_eq "$(bash "$SCRIPTS/journal.sh" get tier)" S
+}
+
 test_restart_names_the_folder_of_a_submodule_the_attempt_added() {
   submodule_task
   git submodule --quiet add "$WORK/module-src" vendored

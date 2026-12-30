@@ -25,7 +25,8 @@ set -euo pipefail
 #
 # Without --plan:
 # Refuses, before it touches the branch, when main has something else at the
-# path of a submodule with a checkout here: git would delete its folder.
+# path of a submodule with a checkout here: git would delete its folder. The
+# abort of a sync refuses the same of the branch.
 # Aborts a sync under way, going on when only a submodule could not be brought
 # back; puts the uncommitted work in a stash; recreates
 # the branch, same name, from main brought up to its upstream; puts back the
@@ -104,7 +105,7 @@ fi
 
 [[ "$tier" == S ]] || die "restart.sh reopens an S task as L: this task is tier $tier already."
 main_from_upstream "$main"
-keep_replaced_submodules "refs/heads/$main"
+keep_replaced_submodules "refs/heads/$main" "$main"
 saved="$(mktemp -d)"
 trap 'rm -rf "$saved"' EXIT
 

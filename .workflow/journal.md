@@ -3,7 +3,7 @@
 branch: fix/scripts/submodule-replaced-by-main
 tier: S
 command: task
-phase: close/check
+phase: close/review
 base: b527073
 started: 2026-12-30T09:25:59Z
 verify_red_streak: 0
@@ -40,3 +40,5 @@ Backlog item worked: **`branch.sh` and `restart.sh` lose a submodule's work when
 ## Log
 
 - 2026-12-30T09:25:59Z opened on b527073 of main
+- 2026-12-30T09:32:31Z final review round 1 on 2fabfbecf778680448a222b463c0ec912fc0ce4a: 1 blocking
+- 2026-12-30T09:32:45Z close-review-2fabfbecf778: .git/overload/kept/fix/scripts/submodule-replaced-by-main/close-review-2fabfbecf778.md

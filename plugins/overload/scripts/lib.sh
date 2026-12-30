@@ -242,7 +242,7 @@ name_without_checkout() {
 # removed or replaced, to end a refusal's message.
 how_to_empty() {
   local path
-  printf '%s' "Empty each folder, keeping what you need from it, then run this again. The command does it, and refuses on local changes, but deletes the files the submodule ignores; with no entry in .gitmodules it does nothing, and the folder is emptied by hand."
+  printf '%s' "Empty each folder, keeping what you need from it, then run this again. The command does it, and refuses on local changes, and on a submodule not yet committed on this branch, which takes --force once what you need is out; it deletes the files the submodule ignores; with no entry in .gitmodules it does nothing, and the folder is emptied by hand."
   for path in "$@"; do
     printf "\n  '%s': git submodule deinit -- %q" "$path" "$path"
   done
@@ -263,8 +263,8 @@ replaced_at() {
   return 1
 }
 
-# keep_replaced_submodules <commit>: dies when moving the working tree to the
-# commit would put something else in place of a submodule, of HEAD or the
+# keep_replaced_submodules <commit> <name>: dies, naming the commit as the
+# name says, when moving the working tree to it would put something else in place of a submodule, of HEAD or the
 # index, that has a checkout here. git deletes the folder for a file or a
 # symlink, its .git included, and says nothing; for a folder, a forced switch
 # overwrites the files of the same name.
@@ -279,7 +279,7 @@ keep_replaced_submodules() {
     ! replaced_at "$1" "$path" || replaced+=("$path")
   done 3< <(git ls-tree -r -z HEAD && git ls-files -s -z)
   ((${#replaced[@]} == 0)) ||
-    die "'$(cfg main)' has something else at the path of these submodules, and each has a checkout here, which git would delete or overwrite: nothing was changed. $(how_to_empty "${replaced[@]}")"
+    die "'$2' has something else at the path of these submodules, and each has a checkout here, which git would delete or overwrite: the working tree was not touched. $(how_to_empty "${replaced[@]}")"
 }
 
 # submodule_conflicts: each submodule in conflict in the index, as
