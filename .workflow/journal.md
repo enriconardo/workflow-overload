@@ -3,7 +3,7 @@
 branch: fix/server/lone-surrogate
 tier: S
 command: task
-phase: close/check
+phase: close/write
 base: b4c2979
 started: 2026-12-30T09:08:16Z
 verify_red_streak: 0
@@ -40,6 +40,12 @@ Backlog item worked:
 
 ## Backlog candidates
 
+- dropped: a lone surrogate in an admin `note` or `reason` drops the connection (server.py `_text`); code-reviewer, reproduced
+- dropped: `VERSION` accepts a final newline, so "0.7.0\n" passes a block of 0.7.0 (schema.py); code-reviewer, reproduced
+
 ## Log
 
 - 2026-12-30T09:08:16Z opened on b4c2979 of main
+- 2026-12-30T09:13:00Z close-review-528c83c5e7c7: .git/overload/kept/fix/server/lone-surrogate/close-review-528c83c5e7c7.md
+- 2026-12-30T09:13:00Z final review round 1 on 528c83c5e7c724f1b4f56163ed229fc3619faabb: 0 blocking
+- 2026-12-30T09:15:25Z checkpoint: go, 'sì, procedi con il merge ed elimina il branch'; both dropped findings stay dropped
